@@ -85,8 +85,12 @@ public sealed class Appearance
     /// <summary>Walking along the screen now and then. Off by default: movement is distracting while working.</summary>
     public bool Wander { get; set; }
 
-    /// <summary>light or dark.</summary>
+    /// <summary>light, dark or custom.</summary>
     public string BubbleTheme { get; set; } = "light";
+
+    /// <summary>The custom theme's background and text, as #RRGGBB; the rest is mixed from these two.</summary>
+    public string CustomBackground { get; set; } = "#FBF5E9";
+    public string CustomText { get; set; } = "#3A2F25";
 
     /// <summary>Text size in the chat bubble, 11 to 18.</summary>
     public int BubbleTextSize { get; set; } = 13;
@@ -107,7 +111,9 @@ public sealed class Appearance
         if (!BuiltInCharacters.Contains(Character) && (CustomCharacter is not { Length: > 0 } name || !Assistant.Core.Characters.CharacterPacks.IsValidName(name)))
             Character = "blob";
         SizePercent = Math.Clamp(SizePercent, MinSizePercent, MaxSizePercent);
-        if (BubbleTheme is not ("light" or "dark")) BubbleTheme = "light";
+        if (BubbleTheme is not ("light" or "dark" or "custom")) BubbleTheme = "light";
+        if (!IsColor(CustomBackground)) CustomBackground = "#FBF5E9";
+        if (!IsColor(CustomText)) CustomText = "#3A2F25";
         BubbleTextSize = Math.Clamp(BubbleTextSize, 11, 18);
     }
 
@@ -124,6 +130,8 @@ public sealed class Appearance
         SeasonalLooks = SeasonalLooks,
         Wander = Wander,
         BubbleTheme = BubbleTheme,
+        CustomBackground = CustomBackground,
+        CustomText = CustomText,
         BubbleTextSize = BubbleTextSize,
     };
 

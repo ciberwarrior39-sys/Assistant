@@ -10,8 +10,11 @@ using NAudio.Wave;
 
 namespace Assistant.Core.Voice;
 
-/// <summary>A natural voice the app offers: its config id, what Settings shows, and the credit line.</summary>
-public sealed record PiperVoice(string Id, string Label, string Credit, string RepoFolder)
+/// <summary>
+/// A natural voice the app offers: its config id, what Settings shows, the credit line, and the SHA-256 of its two
+/// files (the .onnx and its .onnx.json) at the pinned piper-voices commit.
+/// </summary>
+public sealed record PiperVoice(string Id, string Label, string Credit, string RepoFolder, string ModelSha256, string ConfigSha256)
 {
     /// <summary>How config.json stores it in voiceName: "piper:en_US-ljspeech-medium".</summary>
     public string Setting => PiperVoices.Prefix + Id;
@@ -28,9 +31,12 @@ public static class PiperVoices
 
     public static readonly IReadOnlyList<PiperVoice> All =
     [
-        new("en_US-ljspeech-medium", "Natural: US English, female", "LJ Speech recordings (public domain)", "en/en_US/ljspeech/medium"),
-        new("en_US-john-medium", "Natural: US English, male", "\"John\", LibriVox recordings (public domain)", "en/en_US/john/medium"),
-        new("en_GB-cori-medium", "Natural: UK English, female", "\"Cori\", LibriVox recordings (public domain)", "en/en_GB/cori/medium"),
+        new("en_US-ljspeech-medium", "Natural: US English, female", "LJ Speech recordings (public domain)", "en/en_US/ljspeech/medium",
+            "6f52a751e2349abe7a76735eb09dc1875298c77ea2342ffd2fef79ff81b87f22", "141d612cc0a95ed7efc1ca936b845c2364967f2e9217c5dbfcf69fc4d6c65860"),
+        new("en_US-john-medium", "Natural: US English, male", "\"John\", LibriVox recordings (public domain)", "en/en_US/john/medium",
+            "789c6c875726e627ddee93d51d8727859abe9c091c3d141591f4b83c2072e988", "af60f177b6b550f3d7a302720c0fb89e7f94a82b5dca464775ef63b1c69ba09a"),
+        new("en_GB-cori-medium", "Natural: UK English, female", "\"Cori\", LibriVox recordings (public domain)", "en/en_GB/cori/medium",
+            "2e0a55e140de672aa19b182602b407607bd2e6c35fc6020c0b1516053c02e995", "7204f5ead17759278419129290e51ebb414f09f7ac6cd0e567532592956bbbac"),
     ];
 
     /// <summary>The Piper voice a voiceName setting means, or null for a Windows voice.</summary>
@@ -47,8 +53,12 @@ public static class PiperVoices
 /// </summary>
 public sealed class PiperInstall(string folder)
 {
+    // Fixed versions, each checked against its SHA-256: the engine from its release, the voices from one commit of
+    // piper-voices (not "main", which can change). A new voice's hashes: Hugging Face lists the .onnx's SHA-256 as its
+    // LFS oid at that commit.
     const string EngineZip = "https://github.com/rhasspy/piper/releases/download/2023.11.14-2/piper_windows_amd64.zip";
-    const string VoiceBase = "https://huggingface.co/rhasspy/piper-voices/resolve/main/";
+    const string EngineSha256 = "f3c58906402b24f3a96d92145f58acba6d86c9b5db896d207f78dc80811efcea";
+    const string VoiceBase = "https://huggingface.co/rhasspy/piper-voices/resolve/a2a2ad2739cb8a08e4fca97d6d08cd635d8333b7/";
     public const int EngineMegabytes = 22, VoiceMegabytes = 64;
 
     static readonly HttpClient Http = new() { Timeout = TimeSpan.FromMinutes(30) };
@@ -105,7 +115,7 @@ public sealed class PiperInstall(string folder)
         {
             Directory.CreateDirectory(folder);
             string zip = Path.Combine(folder, "piper.zip");
-            await Downloads.FileAsync(Http, new Uri(EngineZip), zip, "Downloading the voice program", progress, ct);
+            await Downloads.FileAsync(Http, new Uri(EngineZip), zip, "Downloading the voice program", progress, ct, EngineSha256);
             progress.Report(new SetupProgress("Unpacking", 0, 0));
             if (Directory.Exists(EngineFolder)) Directory.Delete(EngineFolder, recursive: true);
             ZipFile.ExtractToDirectory(zip, EngineFolder);
@@ -117,9 +127,10 @@ public sealed class PiperInstall(string folder)
         string model = ModelPath(voice);
         string source = VoiceBase + voice.RepoFolder + "/" + voice.Id + ".onnx";
         if (!File.Exists(model + ".json"))
-            await Downloads.FileAsync(Http, new Uri(source + ".json"), model + ".json", "Downloading the voice", progress, ct);
+            await Downloads.FileAsync(Http, new Uri(source + ".json"), model + ".json", "Downloading the voice", progress, ct, voice.ConfigSha256);
         if (!File.Exists(model))
-            await Downloads.FileAsync(Http, new Uri(source), model, $"Downloading the voice ({voice.Label.Replace("Natural: ", "")})", progress, ct);
+            await Downloads.FileAsync(Http, new Uri(source), model, $"Downloading the voice ({voice.Label.Replace("Natural: ", "")})", progress, ct,
+                                     voice.ModelSha256);
     }
 
     /// <summary>The voice's sample rate from its .onnx.json (22050 for the voices offered).</summary>
@@ -197,7 +208,19 @@ sealed partial class PiperSpeech : IDisposable
             ReadFully = true,                          // silence while waiting for the next sentence
         };
         var player = new WaveOutEvent();
-        player.Init(buffer);
+        try
+        {
+            player.Init(buffer);
+        }
+        catch (NAudio.MmException ex)
+        {
+            // No sound output right now (none plugged in, or the device went away): Piper is ended, the caller decides.
+            player.Dispose();
+            DiagnosticLog.Error("Piper couldn't open the sound output", ex);
+            Stop();
+            Post(() => Failed?.Invoke(text));
+            return;
+        }
         output = player;
 
         _ = Task.Run(() => PumpAsync(piper, buffer, player, text, cancel.Token));
@@ -235,7 +258,7 @@ sealed partial class PiperSpeech : IDisposable
         {
             return; // stopped
         }
-        catch (Exception ex) when (ex is IOException or InvalidOperationException)
+        catch (Exception ex) when (ex is IOException or InvalidOperationException or NAudio.MmException)
         {
             DiagnosticLog.Error("Piper playback failed", ex);
         }

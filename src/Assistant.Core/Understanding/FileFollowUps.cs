@@ -182,7 +182,9 @@ public static partial class FileFollowUps
 
     /// <summary>Opening these runs code, so the user confirms first (safety rule in the spec).</summary>
     public static readonly IReadOnlyList<string> RunnableExtensions =
-        [".exe", ".bat", ".cmd", ".com", ".msi", ".ps1", ".vbs", ".js", ".scr", ".lnk"];
+        [".exe", ".bat", ".cmd", ".com", ".msi", ".ps1", ".vbs", ".js", ".scr", ".lnk",
+         ".hta", ".wsf", ".vbe", ".jse", ".pif", ".cpl", ".msp", ".reg", ".jar",
+         ".url", ".appref-ms", ".application", ".msc"]; // shortcuts and installers that start a program too
 
     static readonly HashSet<string> Pronouns = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -316,7 +318,7 @@ public static partial class FileFollowUps
     [GeneratedRegex(@"^(?:го|я)\s+(?<verb>отвориш|пуснеш|покажеш)(?:\s+в\s+папката)?$", RegexOptions.CultureInvariant)]
     private static partial Regex PronounFirst();
 
-    [GeneratedRegex(@"^(?:the\s+)?(?<n>first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|last|top|bottom|newest|latest|most\s+recent|oldest|\d{1,2}(?:st|nd|rd|th))(?:\s+(?:one|file|result|document|item|on\s+the\s+list))?$",
+    [GeneratedRegex(@"^(?:the\s+)?(?<n>first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|last|top|bottom|newest|latest|most\s+recent|oldest|[0-9]{1,2}(?:st|nd|rd|th))(?:\s+(?:one|file|result|document|item|on\s+the\s+list))?$",
                     RegexOptions.CultureInvariant)]
     private static partial Regex EnglishPlace();
 
@@ -324,10 +326,11 @@ public static partial class FileFollowUps
                     RegexOptions.CultureInvariant)]
     private static partial Regex BulgarianPlace();
 
-    [GeneratedRegex(@"^(?:number|no\.?|#|номер|№)\s*(?<n>\d{1,2})(?:\s+(?:one|file))?$", RegexOptions.CultureInvariant)]
+    // [0-9], not \d: \d also matches digits from other scripts, which int.Parse refuses.
+    [GeneratedRegex(@"^(?:number|no\.?|#|номер|№)\s*(?<n>[0-9]{1,2})(?:\s+(?:one|file))?$", RegexOptions.CultureInvariant)]
     private static partial Regex NumberPlace();
 
-    [GeneratedRegex(@"\d{1,2}", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"[0-9]{1,2}", RegexOptions.CultureInvariant)]
     private static partial Regex Numbers();
 
     // "a folder, perhaps", "what about folders", "maybe a folder then", "а папка", "може би папка". One word around it

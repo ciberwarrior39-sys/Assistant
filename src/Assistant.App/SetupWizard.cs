@@ -42,6 +42,7 @@ public sealed class SetupWizard : Window
     int index;
     bool busy;
     bool brainReady;
+    int existingCheck; // the newest CheckExistingAsync: an older one that finishes late is ignored
 
     public SetupWizard(AppConfig config, string configPath, OllamaRuntime runtime, string speechModels, PiperInstall piper)
     {
@@ -170,7 +171,9 @@ public sealed class SetupWizard : Window
 
         List<ModelLine> lines = ModelCatalog.All.Select(info => new ModelLine(info.Name,
             $"{info.Name}  ·  {info.DownloadGb:0.0} GB"
-            + (info.Name == plan.Model ? "  ·  recommended" : info.Name == plan.TryModel ? "  ·  may fit, slower" : ""))).ToList();
+            + (info.Name == plan.Model ? "  ·  recommended"
+               : info.Name == plan.TryModel ? "  ·  may fit, slower"
+               : info.FitsVramGb > (plan.Gpu?.VramGb ?? 0) ? "  ·  too big for this PC" : ""))).ToList();
         string startWith = ModelCatalog.Find(config.Model) is not null && config.SetupDone ? config.Model : plan.Model;
         var model = new ComboBox
         {
@@ -182,6 +185,12 @@ public sealed class SetupWizard : Window
         };
         modelPart.Children.Add(Heading("The local model"));
         modelPart.Children.Add(Labeled("Model", model));
+        // Why (not) the one picked: a model too big for the card would make the whole PC crawl.
+        var advice = Hint("");
+        void Advise() => advice.Text = ModelCatalog.Find(model.SelectedValue as string ?? "") is { } chosen ? ModelCatalog.Advice(chosen, plan) : "";
+        model.SelectionChanged += (_, _) => Advise();
+        Advise();
+        modelPart.Children.Add(advice);
 
         var useExisting = new CheckBox
         {
@@ -230,6 +239,7 @@ public sealed class SetupWizard : Window
 
         async Task CheckExistingAsync()
         {
+            int check = ++existingCheck;
             bool installed = await OllamaRuntime.IsAnsweringAsync(http, OllamaRuntime.UsualUrl, cancel.Token);
             if (installed) useExisting.Visibility = Visibility.Visible;
             else useExisting.IsChecked = false;
@@ -238,6 +248,7 @@ public sealed class SetupWizard : Window
             if (await OllamaRuntime.IsAnsweringAsync(http, url, cancel.Token)
                 && OllamaRuntime.HasModel(await OllamaRuntime.ModelsAsync(http, url, cancel.Token), (string)model.SelectedValue))
             {
+                if (check != existingCheck) return; // the model or Ollama changed meanwhile: a newer check answers
                 Ready(url, (string)model.SelectedValue);
                 status.Text = $"✓ Ready: {model.SelectedValue} is already downloaded.";
                 setUp.Content = "Check again";

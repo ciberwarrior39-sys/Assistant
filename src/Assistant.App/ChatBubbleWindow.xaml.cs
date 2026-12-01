@@ -108,10 +108,9 @@ public partial class ChatBubbleWindow : Window
 
     void ShowNear(Rect character, bool activate)
     {
-        double screenLeft = SystemParameters.VirtualScreenLeft;
-        double screenTop = SystemParameters.VirtualScreenTop;
-        double screenRight = screenLeft + SystemParameters.VirtualScreenWidth;
-        double screenBottom = screenTop + SystemParameters.VirtualScreenHeight;
+        // Kept on the character's own screen: the box around all screens has corners no screen shows.
+        Rect area = Screens.WorkAreaOf(character);
+        double screenLeft = area.Left, screenTop = area.Top, screenRight = area.Right, screenBottom = area.Bottom;
 
         // The tail's tip is at the window's edge, so the bubble sits right against the character.
         double left = character.Left - Width + 4;
@@ -455,10 +454,11 @@ public partial class ChatBubbleWindow : Window
             string from = reply.Source == "local" ? "Assistant" : $"Assistant · {reply.Source}";
             items.Add(new ChatItem
             {
-                Who = from, Text = reply.Text, Files = reply.Files, Notes = reply.Notes, CloudQuestion = reply.CloudFollowUp,
+                Who = from, Text = reply.Text, Files = reply.Files, Notes = reply.Notes,
+                CloudQuestion = reply.CloudFollowUp ?? (reply.Found is null ? null : text), Found = reply.Found,
                 Choices = ChoiceButton.For(reply.Options), Question = text, Source = reply.Source, Sources = reply.Sources,
                 WebSearchQuestion = reply.WebSearchQuestion, RetryQuestion = reply.RetryQuestion,
-                LookUpQuestion = reply.LookUpQuestion,
+                LookUpQuestion = reply.LookUpQuestion, UnderstoodAs = reply.UnderstoodAs,
             });
             if (reply.ShowTodos && assistant.Organizer is { } organizer) items.Add(new TodoListItem(organizer.Todos));
             // "Show me where to click" couldn't pick on this computer: the card with what cloud chat would get.
@@ -494,6 +494,7 @@ public partial class ChatBubbleWindow : Window
         finally
         {
             SetBusy(false);
+            if (mood.Current == Mood.Thinking) mood.Set(Mood.Idle); // an unexpected error: not stuck thinking
             ScrollToBottom();
             if (IsVisible) Input.Focus();
         }
@@ -509,6 +510,14 @@ public partial class ChatBubbleWindow : Window
         if (busy || sender is not Button { Tag: ChatItem { CloudQuestion: { } question } chat } button) return;
         button.Visibility = Visibility.Collapsed;
         mood.Touch();
+
+        // What private answers said, names hidden: the card shows exactly that before anything is sent.
+        if (chat.Found is { } found)
+        {
+            items.Add(new CloudConfirmItem(question, found.Text) { Found = found });
+            ScrollToBottom();
+            return;
+        }
 
         // Selected text is already known: straight to the card that shows what would be sent.
         if (chat.CloudText is { } selected)
@@ -542,6 +551,7 @@ public partial class ChatBubbleWindow : Window
         finally
         {
             SetBusy(false);
+            if (mood.Current == Mood.Thinking) mood.Set(Mood.Idle); // an unexpected error: not stuck thinking
             ScrollToBottom();
         }
     }
@@ -559,7 +569,8 @@ public partial class ChatBubbleWindow : Window
         var timer = Stopwatch.StartNew();
         try
         {
-            AssistantReply reply = item.ForGuide ? await assistant.GuideWithCloudAsync(question, text, CancellationToken.None)
+            AssistantReply reply = item.Found is { } found ? await assistant.AskCloudAboutFoundAsync(question, text, found, CancellationToken.None)
+                : item.ForGuide ? await assistant.GuideWithCloudAsync(question, text, CancellationToken.None)
                 : item.ForSelectedText ? await assistant.AskCloudAboutTextAsync(question, text, CancellationToken.None)
                 : await assistant.AskCloudAboutScreenAsync(question, text, CancellationToken.None);
             string from = reply.Source == "local" ? "Assistant" : $"Assistant · {reply.Source}";
@@ -581,6 +592,7 @@ public partial class ChatBubbleWindow : Window
         finally
         {
             SetBusy(false);
+            if (mood.Current == Mood.Thinking) mood.Set(Mood.Idle); // an unexpected error: not stuck thinking
             ScrollToBottom();
             if (IsVisible) Input.Focus();
         }
@@ -717,6 +729,7 @@ public partial class ChatBubbleWindow : Window
         finally
         {
             SetBusy(false);
+            if (mood.Current == Mood.Thinking) mood.Set(Mood.Idle); // an unexpected error: not stuck thinking
             ScrollToBottom();
         }
     }
@@ -730,7 +743,8 @@ public partial class ChatBubbleWindow : Window
     {
         mood.Touch();
         if (showRequest) items.Add(new ChatItem { Who = "You", Text = TextHelp.Label(TextTask.ScamCheck) });
-        ScamReport report = ScamSigns.Check(card.Text);
+        // The signs come from the start of a long text: a whole book of a selection would freeze the window.
+        ScamReport report = ScamSigns.Check(card.Text.Length > 10_000 ? card.Text[..10_000] : card.Text);
         bool cloud = assistant.CloudAvailable, local = assistant.LocalModelEnabled;
         string found = report.Describe();
         if (cloud) found += "\n\nCloud chat can look at the whole message for a verdict. Check below what would be sent first.";
@@ -772,6 +786,7 @@ public partial class ChatBubbleWindow : Window
         finally
         {
             SetBusy(false);
+            if (mood.Current == Mood.Thinking) mood.Set(Mood.Idle); // an unexpected error: not stuck thinking
             ScrollToBottom();
         }
     }
@@ -852,6 +867,7 @@ public partial class ChatBubbleWindow : Window
         finally
         {
             SetBusy(false);
+            if (mood.Current == Mood.Thinking) mood.Set(Mood.Idle); // an unexpected error: not stuck thinking
             ScrollToBottom();
         }
     }
@@ -884,6 +900,7 @@ public partial class ChatBubbleWindow : Window
         finally
         {
             SetBusy(false);
+            if (mood.Current == Mood.Thinking) mood.Set(Mood.Idle); // an unexpected error: not stuck thinking
             ScrollToBottom();
         }
     }

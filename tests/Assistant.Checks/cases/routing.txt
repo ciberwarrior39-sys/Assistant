@@ -319,3 +319,22 @@ mail | any new emails?
 
 @ no-cloud
 calendar | what do I have tomorrow?
+
+# ---- Edge cases (see also Hunt.cs) ---------------------------------------------------------------------------------
+# Numbers too big for the code used to throw instead of answering; a decimal or a zero must not either.
+@ normal
+quick_answer | what's 7 / 2
+quick_answer | what's 1 / 0
+quick_answer | set a timer for 99999999999999999999 hours
+quick_answer | roll a d99999999999
+quick_answer | pick a number between 1 and 9223372036854775807
+organizer | remind me in 99999999999999 weeks to wake up
+organizer | remind me to call mom at 9 a.m.
+organizer | remind me to call the bank tomorrow at 5pm
+organizer | напомни ми утре в 9 да се обадя на мама
+calendar | what's on my calendar last friday
+action | set the volume to 50%
+action | play some music
+action | mute
+cloud | set volume to 150
+cloud | close the door

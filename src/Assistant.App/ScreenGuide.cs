@@ -217,7 +217,7 @@ public sealed class ScreenGuide(WindowCapture windows, CharacterWindow character
 /// </summary>
 sealed class GuideRing : Window
 {
-    const int Padding = 8; // screen pixels around the control
+    const int RingPadding = 8; // screen pixels around the control
     const int WsExTransparent = 0x20, WsExToolWindow = 0x80, WsExNoActivate = 0x08000000, WsExLayered = 0x80000;
     const int GwlExStyle = -20;
     const uint SwpNoActivate = 0x0010, SwpShowWindow = 0x0040;
@@ -274,12 +274,12 @@ sealed class GuideRing : Window
         IntPtr handle = new WindowInteropHelper(this).EnsureHandle();
         // A first guess in WPF units, so it doesn't flash somewhere else; the exact place follows in screen pixels.
         DpiScale dpi = VisualTreeHelper.GetDpi(this);
-        Left = (element.X - Padding) / dpi.DpiScaleX;
-        Top = (element.Y - Padding) / dpi.DpiScaleY;
-        Width = (element.Width + 2 * Padding) / dpi.DpiScaleX;
-        Height = (element.Height + 2 * Padding) / dpi.DpiScaleY;
+        Left = (element.X - RingPadding) / dpi.DpiScaleX;
+        Top = (element.Y - RingPadding) / dpi.DpiScaleY;
+        Width = (element.Width + 2 * RingPadding) / dpi.DpiScaleX;
+        Height = (element.Height + 2 * RingPadding) / dpi.DpiScaleY;
         if (!IsVisible) Show();
-        SetWindowPos(handle, HwndTopmost, element.X - Padding, element.Y - Padding, element.Width + 2 * Padding, element.Height + 2 * Padding,
+        SetWindowPos(handle, HwndTopmost, element.X - RingPadding, element.Y - RingPadding, element.Width + 2 * RingPadding, element.Height + 2 * RingPadding,
                      SwpNoActivate | SwpShowWindow);
 
         var pulse = new DoubleAnimation(1, 0.35, TimeSpan.FromSeconds(0.6)) { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever };

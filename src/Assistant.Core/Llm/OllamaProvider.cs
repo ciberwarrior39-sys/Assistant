@@ -55,8 +55,16 @@ public sealed class OllamaProvider(HttpClient http, string model, int contextSiz
         }
 
         await using Stream stream = await response.Content.ReadAsStreamAsync(ct);
-        using JsonDocument document = await JsonDocument.ParseAsync(stream, cancellationToken: ct);
-        return ParseResponse(document.RootElement);
+        try
+        {
+            using JsonDocument document = await JsonDocument.ParseAsync(stream, cancellationToken: ct);
+            return ParseResponse(document.RootElement);
+        }
+        catch (Exception ex) when (ex is JsonException or KeyNotFoundException or InvalidOperationException)
+        {
+            // Not JSON, or JSON without a message (a proxy's page, a cut-off answer): reported like any other model error.
+            throw new LlmException($"Ollama's answer couldn't be read ({ex.GetType().Name})");
+        }
     }
 
     /// <summary>Frees the model's VRAM right away (game mode). It reloads on the next request.</summary>

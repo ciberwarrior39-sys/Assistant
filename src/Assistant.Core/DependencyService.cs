@@ -65,6 +65,11 @@ public sealed class DependencyService(
         {
             return new DependencyStatus("Ollama", false, "not responding");
         }
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException)
+        {
+            // Something else answers at that address (not Ollama's JSON): a status, not a crash of the status check.
+            return new DependencyStatus("Ollama", false, "unexpected answer, check ollamaUrl in config.json");
+        }
     }
 
     DependencyStatus CheckFileSearch() =>

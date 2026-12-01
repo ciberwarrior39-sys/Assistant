@@ -38,7 +38,7 @@ public sealed partial class MemoryStore(string folder)
                 lines = File.ReadAllLines(file);
             }
         }
-        catch (IOException ex)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             DiagnosticLog.Error("Could not read a memory file", ex);
             return [];

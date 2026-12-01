@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 using Assistant.Core.Llm;
 
 namespace Assistant.Core.Tools;
@@ -11,11 +12,14 @@ public sealed record WindowShot(byte[]? Jpeg, string Description, string Problem
 /// look_at_screen: only when the user asks. Captures the window the user had in front (never the whole screen),
 /// asks the local model about it in a separate call, and shows that answer as is. The image stays in memory,
 /// is never saved, and never goes to the cloud (a turn that uses a tool stays local).
+/// "Only when asked" is checked in code, like remember: the user's own message must be about the screen
+/// (<see cref="IsScreenQuestion"/>), so neither the model nor text it reads can take a screenshot by itself.
 ///
 /// The last screenshot is kept in memory for <see cref="KeepShotFor"/>, so "Solve with cloud chat" can read the
 /// text off it without taking a new one (the window may have changed by then). Then it is dropped.
 /// </summary>
-public sealed class LookAtScreenTool(ILlmProvider visionModel, Func<WindowShot> capture) : ITool, IDisposable
+public sealed partial class LookAtScreenTool(ILlmProvider visionModel, Func<WindowShot> capture, Func<string> currentUserText)
+    : ITool, IDisposable
 {
     public static readonly TimeSpan KeepShotFor = TimeSpan.FromMinutes(10);
 
@@ -65,8 +69,19 @@ public sealed class LookAtScreenTool(ILlmProvider visionModel, Func<WindowShot> 
         get { lock (gate) return lastShot is not null; }
     }
 
+    /// <summary>
+    /// The user's message asks about something on their screen: "what does this error mean?", "look at this",
+    /// "what's in this window?", "погледни екрана", "какво пише тук?". Wider than the router's rule (IntentRouter),
+    /// which goes straight to the tool, because here it only allows what the model asked for.
+    /// </summary>
+    public static bool IsScreenQuestion(string userText) =>
+        ScreenWords().IsMatch(userText.ToLowerInvariant().Replace('’', '\''));
+
     public async Task<ToolOutcome> ExecuteAsync(JsonElement arguments, CancellationToken ct)
     {
+        if (!IsScreenQuestion(currentUserText()))
+            return new ToolOutcome("Not looked: only look at the screen when the user's message asks about it. Answer normally.");
+
         string question = arguments.ValueKind == JsonValueKind.Object
                           && arguments.TryGetProperty("question", out JsonElement value)
                           && value.ValueKind == JsonValueKind.String
@@ -121,7 +136,19 @@ public sealed class LookAtScreenTool(ILlmProvider visionModel, Func<WindowShot> 
             lastShot = shot.Jpeg;
             lastDescription = shot.Description;
             dropTimer?.Dispose();
-            dropTimer = new Timer(_ => Drop(), null, KeepShotFor, Timeout.InfiniteTimeSpan);
+            // A timer that already fired for the last screenshot may be waiting for the lock: it must not drop this one.
+            Timer? timer = null;
+            timer = new Timer(_ => DropIfCurrent(timer), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+            dropTimer = timer;
+            timer.Change(KeepShotFor, Timeout.InfiniteTimeSpan);
+        }
+    }
+
+    void DropIfCurrent(Timer? timer)
+    {
+        lock (gate)
+        {
+            if (timer is not null && ReferenceEquals(timer, dropTimer)) Drop();
         }
     }
 
@@ -136,6 +163,21 @@ public sealed class LookAtScreenTool(ILlmProvider visionModel, Func<WindowShot> 
             dropTimer = null;
         }
     }
+
+    // The screen, a window or "this" error/message/page, looking or reading, in English and Bulgarian (word starts, so
+    // "екрана", "прозореца" match too). Covers everything IntentRouter.LookAtScreen sends here.
+    [GeneratedRegex("""
+        \b(screens?|window|look(ing)?\sat|can\syou\ssee|do\syou\ssee|what\sam\si\slooking\sat
+        |(this|that|the)\s(error|message|warning|dialog|pop-?up|box|window|page|tab|site|website|picture|image|photo|chart|graph
+           |exercise|problem|question|task|equation|code|text|word|button|app|program|form|table|document)s?
+        |read\s(this|that|it|what)|what\sdoes\s(this|that|it)\s(say|mean)
+        |(explain|solve|translate|summari[sz]e|check|fix)\s(this|that)|(on|in)\shere)\b
+        |\bwhat('s|\sis)\s(this|that)\s*\??\s*$
+        |\b(екран|прозор|погледни|виж\s(това|тук|какво)|виждаш|прочети|какво\sпише|какво\sе\sтова|какво\sзначи|какво\sозначава
+        |(тази|това|този)\s(грешк|съобщени|задач|упражнени|страниц|снимк|картинк|изображени|прозор|текст|бутон|въпрос)
+        |(обясни|реши|преведи|провери)\s(ми\s)?(това|тази|този))
+        """, RegexOptions.IgnorePatternWhitespace)]
+    private static partial Regex ScreenWords();
 
     /// <summary>Which window the kept screenshot is of, for the confirmation card.</summary>
     public string LastDescription

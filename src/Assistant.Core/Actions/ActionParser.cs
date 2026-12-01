@@ -132,8 +132,10 @@ public static partial class ActionParser
     {
         if (Find(text, VolumeSet) is { } set)
         {
-            int percent = int.Parse(set.Groups["n"].Value, CultureInfo.InvariantCulture);
-            return percent is >= 0 and <= 100 ? new VolumeChange(VolumeOp.Set, percent) : null;
+            // TryParse: \d also matches digits from other scripts, which int.Parse refuses.
+            return int.TryParse(set.Groups["n"].Value, NumberStyles.None, CultureInfo.InvariantCulture, out int percent) && percent is >= 0 and <= 100
+                ? new VolumeChange(VolumeOp.Set, percent)
+                : null;
         }
         if (First(text, VolumeUp)) return new VolumeChange(VolumeOp.Up);
         if (First(text, VolumeDown)) return new VolumeChange(VolumeOp.Down);
@@ -156,7 +158,17 @@ public static partial class ActionParser
         string page = match.Groups["p"].Value.Trim().ToLowerInvariant();
         // "open settings" on its own means the assistant's own Settings; "Windows settings" means Windows'.
         if (page.Length == 0) return new OpenSettings("Assistant", AssistantSettings);
+        // Without "open", "what are the best apex legends audio settings" or "how do I change my discord notification
+        // settings" is a question about something else, not a page to open.
+        if (match.Groups["bare"].Success && !IsPageName(page)) return null;
         return SettingsPage(page);
+    }
+
+    // "bluetooth", "the wi-fi", "windows update", "windows bluetooth": a page's own name and nothing else.
+    static bool IsPageName(string page)
+    {
+        string name = PageLead().Replace(page, "");
+        return SettingsPages.Any(entry => entry.Words.Contains(page) || entry.Words.Contains(name));
     }
 
     /// <summary>The Windows Settings page that words like "bluetooth" or "wi-fi" mean, or null.</summary>
@@ -166,10 +178,23 @@ public static partial class ActionParser
         if (page.Length == 0) return null;
         foreach (var entry in SettingsPages.OrderByDescending(entry => entry.Words.Max(word => word.Length)))
         {
-            if (entry.Words.Any(word => page == word || page.Contains(word, StringComparison.Ordinal)))
+            if (entry.Words.Any(word => page == word || HasWord(page, word)))
                 return new OpenSettings(entry.Page, entry.Link);
         }
         return null;
+    }
+
+    // The word on its own, not inside another ("pc" isn't in "npc"). Bulgarian words may take an ending ("блутут" → "блутута").
+    static bool HasWord(string text, string word)
+    {
+        for (int at = text.IndexOf(word, StringComparison.Ordinal); at >= 0; at = text.IndexOf(word, at + 1, StringComparison.Ordinal))
+        {
+            int end = at + word.Length;
+            bool starts = at == 0 || !char.IsLetterOrDigit(text[at - 1]);
+            bool ends = end == text.Length || !char.IsLetterOrDigit(text[end]) || word[^1] is >= 'а' and <= 'я';
+            if (starts && ends) return true;
+        }
+        return false;
     }
 
     // "the Spotify app" → (Spotify, App); "youtube website" → (youtube, Site); "my Downloads folder" → (Downloads, Folder)
@@ -379,10 +404,11 @@ public static partial class ActionParser
         new(@"^(?:колко\s+(?:е\s+)?батери\w*(?:\s+(?:имам|остава|ми\s+остава))?|(?:каква\s+е\s+|покажи\s+)?батерията(?:\s+ми)?|колко\s+(?:процента\s+)?е\s+батерията|зарежда\s+ли\s+се\s+(?:лаптопът|батерията))$", Options),
     ];
 
-    // "close chrome", "quit spotify", "затвори chrome". Not "close the window": that needs to know which.
+    // "close chrome", "quit spotify", "затвори chrome". Not "close the window": that needs to know which. Not "quit smoking"
+    // either: "quit" and an -ing word is a habit, not an app.
     static readonly Regex[] Close =
     [
-        new($@"^{Polite}(?:close|quit|exit)\s+(?:the\s+|my\s+)?(?<x>[\p{{L}}\p{{N}}][\p{{L}}\p{{N}} .+&'-]{{0,40}})$", Options),
+        new($@"^{Polite}(?:close|quit(?!\s+\p{{L}}{{3,}}ing\b)|exit)\s+(?:the\s+|my\s+)?(?<x>[\p{{L}}\p{{N}}][\p{{L}}\p{{N}} .+&'-]{{0,40}})$", Options),
         new(@"^затвори\s+(?<x>[\p{L}\p{N}][\p{L}\p{N} .+&'-]{0,40})$", Options),
     ];
 
@@ -495,7 +521,8 @@ public static partial class ActionParser
 
     static readonly Regex[] SettingsRequest =
     [
-        new($@"^{Polite}(?:(?:open|show|go\s+to)\s+)?(?:the\s+|my\s+)?(?:(?<p>.+?)\s+)?settings$", Options),
+        // No verb ("bluetooth settings"): "bare" is set, and only a page's name may come before "settings".
+        new($@"^{Polite}(?:(?:open|show|go\s+to)\s+|(?<bare>))(?:the\s+|my\s+)?(?:(?<p>.+?)\s+)?settings$", Options),
         new($@"^{Polite}(?:open|show)\s+(?:the\s+)?settings\s+(?:for|of)\s+(?<p>.+)$", Options),
         new(@"^(?:(?:отвори|покажи)\s+)?настройки(?:те)?(?:\s+(?:за|на)\s+(?<p>.+))?$", Options),
     ];
@@ -521,6 +548,9 @@ public static partial class ActionParser
 
     [GeneratedRegex(@"^(?:the|my|a|моята|моя|моите)\s+", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Leading();
+
+    [GeneratedRegex(@"^(?:(?:the|my|a)\s+)*(?:windows\s+)?", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex PageLead();
 
     [GeneratedRegex(@"^(?:hey|hi|ok|okay|yo|please|pls|assistant|can\s+you|could\s+you|would\s+you|will\s+you|can\s+u|хей|ей|моля(?:\s+те)?|можеш\s+ли\s+да|ще\s+можеш\s+ли\s+да|би\s+ли(?:\s+(?:могъл|могла))?(?:\s+да)?)\b[\s,!]*", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex LeadingCourtesy();

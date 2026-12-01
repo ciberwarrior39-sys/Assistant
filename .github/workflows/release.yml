@@ -39,11 +39,16 @@ jobs:
           dotnet-version: 10.0.x
 
       # Everything64.dll isn't kept in the repository; it comes from the official Everything SDK.
-      # Its SHA-256 and license file are printed in the log, so every build shows exactly what went in.
+      # The zip must have the SHA-256 below (the SDK as downloaded on 2026-12-01; voidtools doesn't publish one for
+      # it), or the build stops: the DLL ships in every release. If voidtools updates the SDK, check the new zip
+      # and update the hash. The DLL's SHA-256 and license file are printed in the log too.
       - name: Get the Everything SDK
         shell: pwsh
         run: |
+          $expected = "f5716d9513cce6b462b5170a0a2e7e081e191d9bcac6774f5decc061497df443"
           Invoke-WebRequest "https://www.voidtools.com/Everything-SDK.zip" -OutFile "$env:RUNNER_TEMP\Everything-SDK.zip"
+          $actual = (Get-FileHash "$env:RUNNER_TEMP\Everything-SDK.zip" -Algorithm SHA256).Hash
+          if ($actual -ne $expected) { throw "Everything-SDK.zip has SHA-256 $actual, expected $expected." }
           Expand-Archive "$env:RUNNER_TEMP\Everything-SDK.zip" "$env:RUNNER_TEMP\Everything-SDK"
           $dll = Get-ChildItem "$env:RUNNER_TEMP\Everything-SDK" -Recurse -Filter Everything64.dll | Select-Object -First 1
           if (-not $dll) { throw "Everything64.dll wasn't found in the SDK." }

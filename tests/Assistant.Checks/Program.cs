@@ -138,7 +138,22 @@ static class Program
         passed += offerPassed;
         failed += offerFailed;
 
+        (int huntPassed, int huntFailed) = await Hunt.RunAsync(Path.Combine(temp, "hunt"), cases, showAll);
+        passed += huntPassed;
+        failed += huntFailed;
+
+        (int morePassed, int moreFailed) = More.Run(Path.Combine(temp, "more"), cases, showAll);
+        passed += morePassed;
+        failed += moreFailed;
+
         Console.WriteLine();
+        if (Hunt.StillOpen.Count > 0)
+        {
+            // Bugs found by the checks in Hunt.cs and not fixed yet: each fails until its code is fixed.
+            Console.WriteLine($"Known bugs still open ({Hunt.StillOpen.Count}), see Hunt.cs:");
+            foreach (string bug in Hunt.StillOpen) Console.WriteLine($"  - {bug}");
+            Console.WriteLine();
+        }
         Console.WriteLine(failed == 0 ? $"All {passed} checks passed." : $"{passed} of {passed + failed} checks passed, {failed} failed.");
         return failed == 0 ? 0 : 1;
     }
@@ -591,10 +606,40 @@ static class Program
             reply = await hinted.SendAsync("Is it worth going?", CancellationToken.None);
             Check("…and nothing when it's turned off", !FakeCloud.LastRequest.Contains("their calendar"), reply.Route);
 
+            // Level 2: what the private answers said, names hidden; sent only from the card; names put back here.
+            const string lunch = "Today: 10:00 Lunch with Ivan Petrov (ivan@example.com, +359 888 123 456). Ivan said yes.";
+            Masked masked = Placeholders.Hide(lunch);
+            Check("names, addresses and numbers are hidden, and put back exactly",
+                  !masked.Text.Contains("Ivan") && !masked.Text.Contains("example.com") && !masked.Text.Contains("888")
+                  && masked.Text.Contains("[email 1]") && masked.Text.Contains("[number 1]") && masked.Text.StartsWith("Today: 10:00", StringComparison.Ordinal)
+                  && masked.Restore(masked.Text) == lunch, masked.Text);
+            AssistantService hider = Build("normal", Path.Combine(root, "9"), memoryFolder);
+            hider.Conversation.Add("what's on my calendar today?", "calendar", "Today: 10:00 with Ivan.", DateTime.Now);
+            reply = await hider.SendAsync("Is it worth going?", CancellationToken.None);
+            Check("after a private answer, the cloud's reply offers the details with names hidden",
+                  reply.Found is { } offer && offer.Text.Contains("[name 1]") && !offer.Text.Contains("Ivan") && !FakeCloud.LastRequest.Contains("Ivan"),
+                  reply.Found?.Text ?? "no offer");
+            if (reply.Found is { } toSend)
+            {
+                AssistantReply answered = await hider.AskCloudAboutFoundAsync("Is it worth going?", toSend.Text, toSend, CancellationToken.None);
+                Check("…Send sends no real name, and the answer has it back", !FakeCloud.LastRequest.Contains("Ivan")
+                      && FakeCloud.LastRequest.Contains("[name 1]") && answered.Text == "Tell Ivan you'll be there.", answered.Text);
+            }
+
+            // The model picks from the numbered list when no rule knows the wording, and the reply says how.
+            var pickerActions = new FakeActions();
+            AssistantService picker = Build("normal", Path.Combine(root, "10"), memoryFolder, pickerActions);
+            picker.Conversation.Add("find the daskalo folder", "tool:search_files", "I found 3 folders, newest first.", DateTime.Now, threeFolders);
+            reply = await picker.SendAsync("the one with Proba in it", CancellationToken.None);
+            Check("\"the one with Proba in it\" opens that folder, understood as \"open number 1\"",
+                  pickerActions.Last is OpenFoundFile { Path: var picked } && picked == plainFolder && reply.UnderstoodAs == "open number 1",
+                  $"{reply.Route}: {reply.UnderstoodAs}");
+
             AssistantService lite = Build("lite", Path.Combine(root, "2"), memoryFolder);
             await lite.SendAsync("what's on my calendar today?", CancellationToken.None);
             reply = await lite.SendAsync("and tomorrow?", CancellationToken.None);
-            Check("without a local model, \"and tomorrow?\" is still carried over by code", reply.Route == "followup>calendar", reply.Route);
+            Check("without a local model, \"and tomorrow?\" is still carried over by code, and says how it was understood",
+                  reply.Route == "followup>calendar" && reply.UnderstoodAs == "what's on my calendar tomorrow", $"{reply.Route}: {reply.UnderstoodAs}");
             reply = await lite.SendAsync("start the countdown", CancellationToken.None);
             Check("…but nothing is reworded by the model", !reply.Route.StartsWith("followup", StringComparison.Ordinal), reply.Route);
 
@@ -697,6 +742,17 @@ static class Program
                   moved.MailAccounts is [{ Label: "personal", Address: "me@example.com", Password: "abcd efgh" }] && moved.MailAddress == "",
                   string.Join(", ", moved.MailAccounts.Select(account => $"{account.Label} {account.Address}")));
             Check("and isn't added twice", AppConfig.Load(oldConfig).MailAccounts.Count == 1);
+            // Another version's settings (the installed app and a dev build share the file) survive a load and a save.
+            string newerConfig = Path.Combine(root, "newer-config.json");
+            File.WriteAllText(newerConfig, """{ "performance": "lite", "aSettingFromLater": [1, 2], "mailAccounts": [ { "label": "work", "address": "w@example.com", "password": "", "server": "", "fromLater": true } ] }""");
+            AppConfig.Load(newerConfig).Save(newerConfig);
+            string kept = File.ReadAllText(newerConfig);
+            var look = new Appearance { BubbleTheme = "custom", CustomBackground = "#102030", CustomText = "nope" };
+            look.Repair();
+            Check("a custom theme keeps its colors through a copy, and a broken one gets the default",
+                  look.BubbleTheme == "custom" && look.Copy().CustomBackground == "#102030" && look.CustomText == "#3A2F25");
+            Check("settings from another version survive loading and saving here",
+                  kept.Contains("aSettingFromLater") && kept.Contains("fromLater") && kept.Contains("w@example.com"), kept);
 
             // Routines.
             var routines = new RoutineStore(Path.Combine(root, "routines.json"));
@@ -1011,6 +1067,21 @@ static class Program
             Check("not to someone already on 4B, on a model of their own, or without a graphics card",
                   ModelCatalog.Upgrade(tryPlan, ModelCatalog.Big, []) is null && ModelCatalog.Upgrade(tryPlan, "llama3.2:3b", []) is null
                   && ModelCatalog.Upgrade(cpuPlan, ModelCatalog.Tiny, []) is null);
+            // Bigger cards: the biggest model that fits completely is recommended, the next size up offered to time.
+            Check("a 4 GB card gets 2B, with 4B to try", HardwareCheck.ForCard(card4, 16) is { Model: ModelCatalog.Small, TryModel: ModelCatalog.Big });
+            Check("6 GB: 4B, with 9B to try; 8 GB and 16 GB: 9B, and 35B is too far to try",
+                  HardwareCheck.ForCard(card4 with { VramBytes = 6L << 30 }, 16) is { Model: ModelCatalog.Big, TryModel: "qwen3.5:9b" }
+                  && HardwareCheck.ForCard(card4 with { VramBytes = 8L << 30 }, 16) is { Model: "qwen3.5:9b", TryModel: null }
+                  && HardwareCheck.ForCard(card4 with { VramBytes = 16L << 30 }, 32) is { Model: "qwen3.5:9b", TryModel: null });
+            Check("20 GB: 9B with 35B to try; 24 GB: 35B",
+                  HardwareCheck.ForCard(card4 with { VramBytes = 20L << 30 }, 32) is { Model: "qwen3.5:9b", TryModel: "qwen3.5:35b" }
+                  && HardwareCheck.ForCard(card4 with { VramBytes = 24L << 30 }, 64) is { Model: "qwen3.5:35b", TryModel: null });
+            HardwarePlan plan8 = HardwareCheck.ForCard(card4 with { VramBytes = 8L << 30 }, 16);
+            Check("the wizard says why: the pick fits completely, a bigger one would make the PC crawl",
+                  plan8.Summary.Contains("fits in it completely") && ModelCatalog.Advice(ModelCatalog.Find("qwen3.5:35b")!, plan8).StartsWith("Too big", StringComparison.Ordinal)
+                  && ModelCatalog.Advice(ModelCatalog.Find(ModelCatalog.Small)!, plan8).StartsWith("Smaller", StringComparison.Ordinal)
+                  && ModelCatalog.Advice(ModelCatalog.Find(ModelCatalog.Big)!, tryPlan).Contains("try 4B from the chat"),
+                  plan8.Summary);
             Check("4B is kept when it answers within 3 seconds, not slower or silent",
                   ModelCatalog.KeepBigger(new ModelTiming(true, TimeSpan.FromSeconds(2.4)))
                   && !ModelCatalog.KeepBigger(new ModelTiming(true, TimeSpan.FromSeconds(4.1)))
@@ -1165,6 +1236,8 @@ static class FollowUpStandIn
             return Json("what's on my calendar the year after next", "calendar"); // no rule for that
         if (latest.StartsWith("and on my work", StringComparison.OrdinalIgnoreCase) && before.Contains("Ivan"))
             return Json("did Ivan reply on my work email", "mail");
+        if (latest.StartsWith("the one with Proba", StringComparison.OrdinalIgnoreCase) && before.Contains("Proba.accdb"))
+            return Json("open number 1", "files"); // picked from the numbered list it was given
         if (latest.StartsWith("start the countdown", StringComparison.OrdinalIgnoreCase))
             return Json("set a timer for 5 minutes", "timer");
         if (latest.StartsWith("do the blorp", StringComparison.OrdinalIgnoreCase))
@@ -1334,7 +1407,8 @@ sealed class FakeCloud(bool answers) : HttpMessageHandler
             }
         }
 
-        var reply = new JsonObject { ["role"] = "assistant", ["content"] = GuidePick.Answer(latest) ?? "A reply from the stand-in cloud chat." };
+        var reply = new JsonObject { ["role"] = "assistant", ["content"] = GuidePick.Answer(latest)
+            ?? (latest.Contains("What my assistant found", StringComparison.Ordinal) ? "Tell [Name 1] you'll be there." : "A reply from the stand-in cloud chat.") };
         bool wantsVolume = latest.Contains("sort it out", StringComparison.OrdinalIgnoreCase) || latest.Contains("оправи го", StringComparison.OrdinalIgnoreCase);
         bool wantsNonsense = latest.Contains("do the impossible", StringComparison.OrdinalIgnoreCase);
         if (withActions && (wantsVolume || wantsNonsense))

@@ -38,26 +38,31 @@ public static partial class WhenParser
         string? part = null; // morning, afternoon, evening, noon, midnight
         int? hour = null, minute = null;
         string? meridiem = null;
+        bool leadingZero = false; // "09:00", "00:30": a 24-hour time, never moved to the evening
 
         // Time of day first, so "18:00" isn't read as words.
         Match time = Clock().Match(text);
         if (time.Success)
         {
             hour = int.Parse(time.Groups["h"].Value, CultureInfo.InvariantCulture);
+            leadingZero = time.Groups["h"].Value.StartsWith('0');
             minute = time.Groups["m"].Success ? int.Parse(time.Groups["m"].Value, CultureInfo.InvariantCulture) : 0;
             if (time.Groups["ap"].Success) meridiem = time.Groups["ap"].Value.StartsWith('p') ? "pm" : "am";
             text = text.Remove(time.Index, time.Length).Insert(time.Index, " ");
         }
         if (hour is > 23 || minute is > 59 || (meridiem is not null && hour is 0 or > 12)) return null;
 
+        string? previous = null;
         foreach (string word in text.Split([' ', ','], StringSplitOptions.RemoveEmptyEntries))
         {
+            string? before = previous;
+            previous = word;
             switch (word)
             {
                 case "today" or "днес": day = now.Date; break;
                 case "tomorrow" or "утре": day = now.Date.AddDays(1); break;
                 case "вдругиден": day = now.Date.AddDays(2); break;
-                case "tonight" or "довечера": day = now.Date; part = "evening"; break;
+                case "tonight" or "довечера": day = now.Date; part ??= "evening"; break; // "midnight tonight" stays midnight
                 case "morning" or "сутринта" or "сутрин": part = "morning"; break;
                 case "afternoon" or "следобед" or "следобяд": part = "afternoon"; break;
                 case "evening" or "вечерта" or "вечер" or "night" or "нощта": part = "evening"; break;
@@ -67,6 +72,8 @@ public static partial class WhenParser
                     if (Weekdays.TryGetValue(word, out DayOfWeek target))
                     {
                         int ahead = ((int)target - (int)now.DayOfWeek + 7) % 7;
+                        // "next friday" said on a Friday: a week away, not today
+                        if (ahead == 0 && before is "next" or "следващия" or "следващата" or "следващото") ahead = 7;
                         day = now.Date.AddDays(ahead);
                         weekday = true;
                     }
@@ -94,7 +101,8 @@ public static partial class WhenParser
             if (hour is null && day is null) return null;
             hour ??= 9; // "tomorrow" with no time: 9 in the morning
             minute ??= 0;
-            if (part == "midnight" && day is null) day = now.Date.AddDays(1);
+            // "midnight" and "tonight at midnight": the midnight that ends today
+            if (part == "midnight" && (day is null || (day == now.Date && !weekday))) day = now.Date.AddDays(1);
         }
         else
         {
@@ -105,8 +113,10 @@ public static partial class WhenParser
 
         DateTime result = (day ?? now.Date).AddHours(hour!.Value).AddMinutes(minute!.Value);
 
-        // "at 6" or "today at 9" said in the evening means later today (18:00, 21:00), not the morning.
-        bool later = result <= now && meridiem is null && part is null && hour < 12 && (day is null || day == now.Date)
+        // "at 6" or "today at 9" said in the evening means later today (18:00, 21:00), not the morning. Not hour 0 or a
+        // 24-hour "09:00", and not "on friday at 10" said on Friday evening (that is next Friday, below).
+        bool later = result <= now && meridiem is null && part is null && hour is > 0 and < 12 && !leadingZero && !weekday
+                     && (day is null || day == now.Date)
                      && now.Date.AddHours(hour.Value + 12).AddMinutes(minute.Value) > now;
         if (later)
             result = result.AddHours(12);
@@ -119,7 +129,19 @@ public static partial class WhenParser
         return result;
     }
 
-    static DateTime? Relative(string text, DateTime now)
+    /// <summary>
+    /// How long from now, when <paramref name="when"/> is a length of time ("in 2 hours", "след 2 часа"); null for a time
+    /// on the clock ("tomorrow at 9"). Such a reminder is counted in real time, so a clock change doesn't move it.
+    /// </summary>
+    public static TimeSpan? After(string when)
+    {
+        string text = Spaces().Replace(when.Trim().TrimEnd('.', '!', '?', ',').ToLowerInvariant(), " ");
+        return Length(text);
+    }
+
+    static DateTime? Relative(string text, DateTime now) => Length(text) is { } length ? now + length : null;
+
+    static TimeSpan? Length(string text)
     {
         Match match = InEnglish().Match(text);
         if (!match.Success) match = InBulgarian().Match(text);
@@ -132,7 +154,8 @@ public static partial class WhenParser
             "half an" or "half a" or "половин" => 0.5,
             _ => double.TryParse(amountText.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out double n) ? n : -1,
         };
-        if (amount <= 0) return null;
+        // Anything this big is over the year allowed below in every unit, and would overflow TimeSpan.
+        if (amount <= 0 || amount > 1_000_000) return null;
 
         string unit = match.Groups["u"].Value;
         TimeSpan length = unit[0] switch
@@ -142,11 +165,11 @@ public static partial class WhenParser
             'w' or 'с' => TimeSpan.FromDays(7 * amount),
             _ => TimeSpan.FromMinutes(amount),
         };
-        return length > TimeSpan.FromDays(366) ? null : now + length;
+        return length > TimeSpan.FromDays(366) ? null : length;
     }
 
-    // 18:00, 18.30, 6pm, 6:30 pm, 9 a.m., 9 (a bare number counts as an hour)
-    [GeneratedRegex(@"(?<![\d:.])(?<h>\d{1,2})(?:[:.](?<m>\d{2}))?\s*(?<ap>am|pm|a\.m\.|p\.m\.)?(?![\d])")]
+    // 18:00, 18.30, 6pm, 6:30 pm, 9 a.m., 9 (a bare number counts as an hour). "a.m" too: Parse trims a final dot.
+    [GeneratedRegex(@"(?<![\d:.])(?<h>\d{1,2})(?:[:.](?<m>\d{2}))?\s*(?<ap>am|pm|a\.m\.?|p\.m\.?)?(?![\d])")]
     private static partial Regex Clock();
 
     [GeneratedRegex(@"^in (?<n>\d+(?:[.,]\d+)?|an?|one|half an?)\s*(?<u>hours?|hrs?|h|minutes?|mins?|m|days?|d|weeks?|w)$")]

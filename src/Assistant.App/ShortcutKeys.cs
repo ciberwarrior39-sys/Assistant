@@ -53,6 +53,14 @@ public sealed class ShortcutKeys : IShortcutBook, IDisposable
         }
     }
 
+    /// <summary>
+    /// The Settings window's list while it shows unsaved changes (its copy of the config): registered instead of the
+    /// saved ones, so each row there can say whether its keys work. Null again when Settings closes.
+    /// </summary>
+    public IReadOnlyList<Shortcut>? Previewing { get; set; }
+
+    IReadOnlyList<Shortcut> Current => Previewing ?? config.Shortcuts;
+
     /// <summary>Registers the shortcuts in config.json again (after a change in Settings or by chat).</summary>
     public void Apply()
     {
@@ -63,7 +71,7 @@ public sealed class ShortcutKeys : IShortcutBook, IDisposable
 
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         int next = FirstId;
-        foreach (Shortcut shortcut in config.Shortcuts)
+        foreach (Shortcut shortcut in Current)
         {
             if (HotkeyText.Normalize(shortcut.Keys) is not { } keys || string.IsNullOrWhiteSpace(shortcut.Command)) continue;
             if (!seen.Add(keys) || HotkeyText.Same(keys, pushToTalkKeys) || Parse(keys) is not { } parsed) continue;
@@ -88,7 +96,7 @@ public sealed class ShortcutKeys : IShortcutBook, IDisposable
         if (HotkeyText.Normalize(keys) is not { } tidy || Parse(tidy) is null)
             return "Use Ctrl, Alt or Win together with one other key.";
         if (HotkeyText.Same(tidy, pushToTalkKeys)) return "These are the push-to-talk keys.";
-        if (config.Shortcuts.Count(shortcut => HotkeyText.Same(shortcut.Keys, tidy)) > 1) return "Two shortcuts use these keys; only the first works.";
+        if (Current.Count(shortcut => HotkeyText.Same(shortcut.Keys, tidy)) > 1) return "Two shortcuts use these keys; only the first works.";
         if (taken.Contains(tidy)) return "Another program already uses these keys, so Windows won't give them to the assistant.";
         return null;
     }

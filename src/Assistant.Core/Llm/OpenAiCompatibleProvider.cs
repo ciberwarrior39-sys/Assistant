@@ -148,7 +148,7 @@ public sealed partial class OpenAiCompatibleProvider(CloudEndpoint endpoint, Htt
             throw new LlmException($"{endpoint.Name} returned {(int)response.StatusCode}: {ExtractError(text)}", (int)response.StatusCode);
         }
 
-        using JsonDocument document = JsonDocument.Parse(text);
+        using JsonDocument document = ParseAnswer(text);
         JsonElement root = document.RootElement;
 
         string content = "";
@@ -187,6 +187,24 @@ public sealed partial class OpenAiCompatibleProvider(CloudEndpoint endpoint, Htt
         string? answeredBy = root.TryGetProperty("model", out JsonElement m) && m.ValueKind == JsonValueKind.String ? m.GetString() : null;
 
         return new LlmResponse(content.Trim(), calls) { Usage = usage, Model = answeredBy, Sources = sources };
+    }
+
+    // A 200 that isn't a JSON object (a captive portal's page, a proxy's error) fails like any other bad answer,
+    // so CloudChat moves on to the next provider instead of the whole turn failing.
+    JsonDocument ParseAnswer(string text)
+    {
+        JsonDocument document;
+        try
+        {
+            document = JsonDocument.Parse(text);
+        }
+        catch (JsonException)
+        {
+            throw new LlmException($"{endpoint.Name} sent an answer that isn't JSON");
+        }
+        if (document.RootElement.ValueKind == JsonValueKind.Object) return document;
+        document.Dispose();
+        throw new LlmException($"{endpoint.Name} sent an answer that isn't a JSON object");
     }
 
     static ToolCall? ReadCall(JsonElement item)
@@ -282,9 +300,17 @@ public sealed partial class OpenAiCompatibleProvider(CloudEndpoint endpoint, Htt
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(endpoint.BaseAddress, "models"));
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", endpoint.ApiKey);
-        using HttpResponseMessage response = await http.SendAsync(request, ct);
-        if (!response.IsSuccessStatusCode) return Array.Empty<string>();
-        return ParseModelIds(await response.Content.ReadAsStringAsync(ct));
+        try
+        {
+            using HttpResponseMessage response = await http.SendAsync(request, ct);
+            if (!response.IsSuccessStatusCode) return Array.Empty<string>();
+            return ParseModelIds(await response.Content.ReadAsStringAsync(ct));
+        }
+        catch (Exception ex) when (ex is HttpRequestException || (ex is TaskCanceledException && !ct.IsCancellationRequested))
+        {
+            // Called from CloudChat's error handling: a failure here means "nothing to switch to", not a failed turn.
+            return Array.Empty<string>();
+        }
     }
 
     /// <summary>Reads the ids from an OpenAI-style model list: {"data": [{"id": "..."}, ...]}.</summary>

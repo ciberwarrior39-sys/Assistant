@@ -80,7 +80,7 @@ public sealed partial class WindowsActions(
                 OpenWebPage page => OpenSite(page.Url),
                 BackupIntent backup => backups.Handle(backup),
                 CopyRequest copy => await CopyAsync(copy, ct),
-                CopyFile file => CopyInto(file.Source, file.Folder),
+                CopyFile file => await CopyIntoAsync(file.Source, file.Folder),
                 OpenFoundFile found => OpenFound(found),
                 CloseApp app => await CheckUp.CloseAsync(app, ct),
                 StartupApp startup => CheckUp.SetStartup(startup),
@@ -269,7 +269,7 @@ public sealed partial class WindowsActions(
             found = result.Files.Select(file => file.FullPath).Where(File.Exists).ToList();
         }
         if (found.Count == 0) return new ActionReply($"I couldn't find a file matching \"{copy.What}\". Try its name, like \"copy CV.pdf to the desktop\".");
-        if (found.Count == 1) return CopyInto(found[0], folder);
+        if (found.Count == 1) return await CopyIntoAsync(found[0], folder);
 
         return new ActionReply($"Several files match \"{copy.What}\". Which one should I copy to {FolderLabel(folder)}?")
         {
@@ -281,7 +281,7 @@ public sealed partial class WindowsActions(
     }
 
     // Copies a file into a folder, next to anything already there: "CV.pdf", then "CV (copy).pdf", "CV (copy 2).pdf".
-    static ActionReply CopyInto(string source, string folder)
+    static async Task<ActionReply> CopyIntoAsync(string source, string folder)
     {
         if (!File.Exists(source)) return new ActionReply("That file isn't there anymore.");
         if (!Directory.Exists(folder)) return new ActionReply($"{folder} isn't there anymore (a drive may have been unplugged).");
@@ -289,7 +289,7 @@ public sealed partial class WindowsActions(
         string target = Path.Combine(folder, name + extension);
         for (int n = 1; File.Exists(target); n++)
             target = Path.Combine(folder, $"{name} (copy{(n == 1 ? "" : " " + n)}){extension}");
-        File.Copy(source, target);
+        await Task.Run(() => File.Copy(source, target)); // a big video copies for a while: off the UI thread
         DiagnosticLog.Info("Copied a file from the chat");
         return new ActionReply($"Copied {Path.GetFileName(source)} to {FolderLabel(folder)}" +
                                (Path.GetFileName(target) == Path.GetFileName(source) ? "." : $" as {Path.GetFileName(target)} (one with that name was already there)."))
@@ -589,10 +589,11 @@ public sealed partial class WindowsActions(
 
     static string? KnownFolder(Guid id)
     {
-        if (SHGetKnownFolderPath(id, 0, IntPtr.Zero, out IntPtr path) != 0) return null;
+        // The string is freed whether the call worked or not (Windows' rule for this call).
+        int result = SHGetKnownFolderPath(id, 0, IntPtr.Zero, out IntPtr path);
         try
         {
-            return Marshal.PtrToStringUni(path);
+            return result == 0 ? Marshal.PtrToStringUni(path) : null;
         }
         finally
         {

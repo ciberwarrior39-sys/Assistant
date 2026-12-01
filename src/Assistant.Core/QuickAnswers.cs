@@ -10,15 +10,21 @@ namespace Assistant.Core;
 /// </summary>
 public interface IReminders
 {
-    /// <summary>Starts a timer; false if too many are running.</summary>
+    /// <summary>Starts a timer, counted in real time from now; false if too many are running.</summary>
     bool Start(TimeSpan after, string label);
 
-    /// <summary>A reminder at a set time; false if too many are waiting.</summary>
+    /// <summary>A reminder at a set time on the wall clock ("tomorrow at 9"); false if too many are waiting.</summary>
     bool At(DateTime due, string label);
+
+    /// <summary>
+    /// A reminder a length of time from now ("in 2 hours"), counted in real time, so a clock change on the way doesn't
+    /// move it; false if too many are waiting.
+    /// </summary>
+    bool After(TimeSpan after, string label) => At(DateTime.Now + after, label);
 
     IReadOnlyList<(string Label, TimeSpan Left)> Running { get; }
 
-    /// <summary>Everything waiting, soonest first.</summary>
+    /// <summary>Everything waiting, soonest first, Due as the wall clock shows it.</summary>
     IReadOnlyList<(string Label, DateTime Due, bool Timer)> Upcoming { get; }
 
     int CancelAll();
@@ -79,7 +85,9 @@ public static partial class QuickAnswers
     static string RollDice(Match match, Random random)
     {
         int count = ParseCount(match.Groups["count"].Value);
-        int sides = match.Groups["sides"].Success ? int.Parse(match.Groups["sides"].Value, CultureInfo.InvariantCulture) : 6;
+        // TryParse: "d99999999999" would overflow; it's then just too many sides.
+        int sides = !match.Groups["sides"].Success ? 6
+                  : int.TryParse(match.Groups["sides"].Value, NumberStyles.None, CultureInfo.InvariantCulture, out int parsed) ? parsed : int.MaxValue;
         if (count < 1 || count > MaxDice) return $"I can roll 1 to {MaxDice} dice at a time.";
         if (sides < 2 || sides > MaxSides) return $"Dice need 2 to {MaxSides} sides.";
 
@@ -91,7 +99,9 @@ public static partial class QuickAnswers
     static string PickNumber(Match match, Random random)
     {
         if (!match.Groups["low"].Success) return $"{random.Next(1, 101)}.";
-        if (!long.TryParse(match.Groups["low"].Value, out long low) || !long.TryParse(match.Groups["high"].Value, out long high))
+        if (!long.TryParse(match.Groups["low"].Value, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out long low)
+            || !long.TryParse(match.Groups["high"].Value, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out long high)
+            || low == long.MaxValue || high == long.MaxValue) // high + 1 below would overflow
             return "Those numbers are too big for me.";
         if (low > high) (low, high) = (high, low);
         return $"{random.NextInt64(low, high + 1)}.";
@@ -109,7 +119,10 @@ public static partial class QuickAnswers
 
     static string StartTimer(Match match, IReminders reminders)
     {
-        double amount = double.Parse(match.Groups["amount"].Value, CultureInfo.InvariantCulture);
+        // A huge amount would overflow TimeSpan; anything over 100,000 is past 24 hours in every unit anyway.
+        if (!double.TryParse(match.Groups["amount"].Value, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out double amount)
+            || amount > 100_000)
+            return "Timers can be from 1 second to 24 hours.";
         string unit = match.Groups["unit"].Value;
         TimeSpan after = unit[0] switch
         {
@@ -134,10 +147,11 @@ public static partial class QuickAnswers
             (timer.Label.Length > 0 ? $"\"{timer.Label}\": " : "Timer: ") + $"{Describe(timer.Left)} left."));
     }
 
-    static string PercentOf(Match match)
+    static string? PercentOf(Match match)
     {
-        double percent = double.Parse(match.Groups["percent"].Value, CultureInfo.InvariantCulture);
-        double of = double.Parse(match.Groups["of"].Value, CultureInfo.InvariantCulture);
+        if (!double.TryParse(match.Groups["percent"].Value, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out double percent)
+            || !double.TryParse(match.Groups["of"].Value, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out double of))
+            return null; // digits from another script (\d matches those too)
         return $"{Format(percent)}% of {Format(of)} is {Format(percent / 100 * of)}.";
     }
 
@@ -148,8 +162,9 @@ public static partial class QuickAnswers
         expression = expression
             .Replace("multiplied by", "*").Replace("times", "*").Replace(" x ", " * ").Replace("×", "*")
             .Replace("divided by", "/").Replace("over", "/").Replace("÷", "/")
-            .Replace("plus", "+").Replace("minus", "-")
-            .Replace(",", "");
+            .Replace("plus", "+").Replace("minus", "-");
+        // "1,000" groups thousands; any other comma between digits is a decimal one ("2,5" is 2.5, as written in Bulgaria).
+        expression = DecimalComma().Replace(ThousandsComma().Replace(expression, ""), ".").Replace(",", "");
         if (!MathOnly().IsMatch(expression) || !MathOperator().IsMatch(expression)) return null;
 
         try
@@ -177,7 +192,7 @@ public static partial class QuickAnswers
         "three" => 3,
         "four" => 4,
         "five" => 5,
-        _ => int.TryParse(word, out int count) ? count : 1,
+        _ => int.TryParse(word, NumberStyles.None, CultureInfo.InvariantCulture, out int count) ? count : int.MaxValue, // too many
     };
 
     static string Describe(TimeSpan span)
@@ -239,6 +254,12 @@ public static partial class QuickAnswers
 
     [GeneratedRegex(@"^(what('s| is)|calculate|compute|how much is)\s+")]
     private static partial Regex MathLead();
+
+    [GeneratedRegex(@"(?<=[0-9]),(?=[0-9]{3}(?![0-9]))")]
+    private static partial Regex ThousandsComma();
+
+    [GeneratedRegex(@"(?<=[0-9]),(?=[0-9])")]
+    private static partial Regex DecimalComma();
 
     [GeneratedRegex(@"^[\d\s\.\+\-\*/\(\)]+$")]
     private static partial Regex MathOnly();

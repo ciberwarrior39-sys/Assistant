@@ -159,6 +159,7 @@ public sealed class CustomLook : CharacterLook
 
     public override void Stop()
     {
+        request++; // an animation still loading must not start playing after this (hidden, or another character chosen)
         image.BeginAnimation(Image.SourceProperty, null);
         showing = ""; // play again from the start when shown
     }

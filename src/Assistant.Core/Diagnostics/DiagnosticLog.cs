@@ -63,15 +63,19 @@ public static partial class DiagnosticLog
     /// <summary>The text with anything that looks like a Windows or network path replaced by "&lt;path&gt;".</summary>
     public static string WithoutPaths(string text)
     {
-        // A quoted path first (it may have spaces), then a bare one up to the next space.
+        // A quoted path first (it may have spaces), then a bare one.
         text = QuotedPath().Replace(text, "'<path>'");
         return BarePath().Replace(text, "<path>");
     }
 
-    [System.Text.RegularExpressions.GeneratedRegex("""['"](?:[A-Za-z]:[\\/]|\\\\)[^'"\r\n]*['"]""")]
+    // Up to the same quote it opened with, followed by a space, punctuation or the end: "O'Brien" inside a path isn't its end.
+    [System.Text.RegularExpressions.GeneratedRegex("""(['"])(?:[A-Za-z]:[\\/]|\\\\)[^\r\n]*?\1(?=[\s.,;:!?)\]]|$)""")]
     private static partial System.Text.RegularExpressions.Regex QuotedPath();
 
-    [System.Text.RegularExpressions.GeneratedRegex("""(?:\b[A-Za-z]:[\\/]|\\\\)[^\s'"<>|]+""")]
+    // A bare path can have spaces too (C:\Users\John Smith\Documents\cv.docx): the words after it are part of it while
+    // they go on with a "\" or "/", or end in a file extension, with at most three plain words before such a word
+    // ("my taxes 2025.pdf"). Plain words that nothing like that follows are ordinary text ("… because it is in use").
+    [System.Text.RegularExpressions.GeneratedRegex("""(?:\b[A-Za-z]:[\\/]|\\\\)[^\s'"<>|]+(?:(?:[ ]+[^\s'"<>|\\/]+){0,3}[ ]+(?:[^\s'"<>|]*[\\/][^\s'"<>|]*|[^\s'"<>|]*\.[A-Za-z][A-Za-z0-9]{0,7}[.,;:!?)\]]*(?=[\s'"<>|]|$)))*""")]
     private static partial System.Text.RegularExpressions.Regex BarePath();
 
     /// <summary>True while the checks run (tests\Assistant.Checks), so they leave the app's own log alone.</summary>

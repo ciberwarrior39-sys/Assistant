@@ -2,6 +2,7 @@ using System.Windows;
 using Assistant.Core;
 using Assistant.Core.Llm;
 using Assistant.Core.Search;
+using Assistant.Core.Understanding;
 
 namespace Assistant.App;
 
@@ -61,9 +62,16 @@ public sealed class ChatItem
     /// <summary>The selected text to send with it. Null: it's a screen question, read off the screenshot first.</summary>
     public string? CloudText { get; init; }
 
+    /// <summary>After a cloud answer that only heard the topic of private answers: what they said, names hidden.</summary>
+    public Masked? Found { get; init; }
+
     public Visibility CloudButtonVisibility => CloudQuestion is null ? Visibility.Collapsed : Visibility.Visible;
 
-    public string CloudButtonLabel => CloudText is null ? "Solve with cloud chat…" : "Ask cloud chat instead…";
+    public string CloudButtonLabel => Found is not null ? "Send what I found, names hidden…"
+                                    : CloudText is null ? "Solve with cloud chat…" : "Ask cloud chat instead…";
+
+    /// <summary>A reworded follow-up: what it was understood as, on the small line under the reply.</summary>
+    public string? UnderstoodAs { get; init; }
 
     /// <summary>Set on answers worth pasting somewhere (translations, fixed text); Copy otherwise copies the reply.</summary>
     public string? CopyText { get; init; }
@@ -98,7 +106,10 @@ public sealed class ChatItem
     public Visibility RateVisibility => Question is null ? Visibility.Collapsed : Visibility.Visible;
 
     /// <summary>"via Groq" when the cloud answered; a note when it was asked but didn't answer; nothing for the app itself.</summary>
-    public string SourceLabel => Source switch
+    public string SourceLabel => string.Join("  ·  ", new[] { UnderstoodAs is null ? "" : $"understood as \"{UnderstoodAs}\"", Via }
+                                                         .Where(part => part.Length > 0));
+
+    string Via => Source switch
     {
         "" or "local" => "",
         _ when Source.Contains("cloud unavailable", StringComparison.Ordinal) => "Cloud chat didn't answer, so the local model did",

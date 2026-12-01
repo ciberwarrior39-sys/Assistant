@@ -23,6 +23,9 @@ public sealed record Turn(string Asked, string Route, string Answer, DateTime At
     /// in its folder). Null when nothing was asked.
     /// </summary>
     public bool? PendingReveal { get; init; }
+
+    /// <summary>The whole answer (Answer is cut short for the model), for "Send what I found, names hidden".</summary>
+    public string Full { get; init; } = "";
 }
 
 /// <summary>
@@ -42,8 +45,10 @@ public sealed class ConversationMemory
                     FileSearchQuery? search = null, bool? pendingReveal = null)
     {
         Forget(now);
-        string shortAnswer = answer.Length > MaxAnswerChars ? answer[..MaxAnswerChars] + "…" : answer;
-        turns.Add(new Turn(asked, route, shortAnswer, now) { Files = files ?? [], Focus = focus, Search = search, PendingReveal = pendingReveal });
+        // Never cut between the two halves of an emoji.
+        int cut = MaxAnswerChars - (answer.Length > MaxAnswerChars && char.IsHighSurrogate(answer[MaxAnswerChars - 1]) ? 1 : 0);
+        string shortAnswer = answer.Length > MaxAnswerChars ? answer[..cut] + "…" : answer;
+        turns.Add(new Turn(asked, route, shortAnswer, now) { Files = files ?? [], Focus = focus, Search = search, PendingReveal = pendingReveal, Full = answer });
         if (turns.Count > MaxTurns) turns.RemoveAt(0);
     }
 
@@ -90,6 +95,8 @@ public static partial class FollowUps
         Then pick the part of the app it is for: calendar, mail, timer, reminder, todo, note, routine, action (open an
         app or site, volume, music, settings, screenshot, lock, theme, check the PC or internet), files, guide (where to
         click in an app), or chat (everything else: conversation, questions, writing, facts).
+        When the assistant just showed numbered items, a message about one of them becomes "open number 2" or "show
+        number 2 in the folder" (files).
         If it is chat, give the message back unchanged.
         Answer with JSON only, nothing else: {"request": "...", "feature": "..."}
         """;
@@ -178,6 +185,8 @@ public static partial class FollowUps
             context.Append("Recent conversation:\n");
             foreach (Turn turn in recent)
                 context.Append($"User: {OneLine(turn.Asked)}\nAssistant ({turn.Route}): {OneLine(turn.Answer)}\n");
+            // What the last answer showed, numbered as on screen, so "the one with Proba in it" can become "open number 1".
+            if (recent[^1].Files is { Count: > 0 and <= 10 } shown) context.Append(FileDescriber.DescribeList(shown, plainAsked: false)).Append('\n');
             context.Append('\n');
         }
         context.Append($"Latest message: {message.Trim()}");

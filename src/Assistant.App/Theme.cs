@@ -16,18 +16,20 @@ public static class Theme
 
     public static void Apply(ResourceDictionary resources, Appearance look)
     {
-        bool dark = look.BubbleTheme == "dark";
-        Color paper = Hex(dark ? "#1B2029" : "#FFFFFF");
-        Color ink = Hex(dark ? "#E9EDF4" : "#1C2330");
+        bool custom = look.BubbleTheme == "custom" && Appearance.IsColor(look.CustomBackground) && Appearance.IsColor(look.CustomText);
+        Color paper = custom ? Hex(look.CustomBackground) : Hex(look.BubbleTheme == "dark" ? "#1B2029" : "#FFFFFF");
+        Color ink = custom ? Hex(look.CustomText) : Hex(look.BubbleTheme == "dark" ? "#E9EDF4" : "#1C2330");
+        bool dark = custom ? Luminance(paper) < 0.4 : look.BubbleTheme == "dark"; // a dark custom background gets dark-mode accents
         Color accent = look.MoodColors.TryGetValue("Idle", out string? idle) && Appearance.IsColor(idle) ? Hex(idle) : Hex("#4A90E2");
 
         resources["UiFont"] = UiFont;
         Set(resources, "Paper", paper);
         Set(resources, "Ink", ink);
-        Set(resources, "Muted", Hex(dark ? "#9AA3B2" : "#5F6878"));
-        Set(resources, "Line", Hex(dark ? "#2E3542" : "#E4E8EF"));
-        Set(resources, "Field", Hex(dark ? "#232935" : "#F5F7FA"));
-        Set(resources, "Hover", Hex(dark ? "#2A3140" : "#EEF2F7"));
+        // The custom theme's in-between shades are mixed from its two colors, so they always go together.
+        Set(resources, "Muted", custom ? Mix(ink, paper, 0.62) : Hex(dark ? "#9AA3B2" : "#5F6878"));
+        Set(resources, "Line", custom ? Mix(ink, paper, 0.14) : Hex(dark ? "#2E3542" : "#E4E8EF"));
+        Set(resources, "Field", custom ? Mix(ink, paper, 0.05) : Hex(dark ? "#232935" : "#F5F7FA"));
+        Set(resources, "Hover", custom ? Mix(ink, paper, 0.09) : Hex(dark ? "#2A3140" : "#EEF2F7"));
         Set(resources, "Accent", accent);
         Set(resources, "AccentTint", Mix(accent, paper, dark ? 0.24 : 0.14));
         // Accent-colored text must stay readable on the paper: darker in light mode, lighter in dark mode.
@@ -53,6 +55,9 @@ public static class Theme
         (byte)Math.Round(a.R * share + b.R * (1 - share)),
         (byte)Math.Round(a.G * share + b.G * (1 - share)),
         (byte)Math.Round(a.B * share + b.B * (1 - share)));
+
+    /// <summary>How readable text in one color is on the other: 4.5 or more is comfortable (WCAG).</summary>
+    public static double Contrast(string a, string b) => Contrast(Hex(a), Hex(b));
 
     static double Contrast(Color a, Color b)
     {

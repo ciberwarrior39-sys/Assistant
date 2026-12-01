@@ -80,16 +80,18 @@ public sealed class Backups(AppConfig config, string configPath, string statePat
         if (Running) return new BackupOutcome { Problem = "A backup is already running." };
         if (!IsSetUp) return new BackupOutcome { Problem = "Backups aren't set up yet." };
         string destination = config.BackupDestination, id = config.BackupId;
-        string? where = await Task.Run(() => BackupEngine.Resolve(destination, id));
-        if (where is null)
-            return new BackupOutcome { Problem = $"The backup drive isn't there ({destination}). Plug it in, then try again." };
 
-        running = new CancellationTokenSource();
-        Changed?.Invoke();
+        // Taken before the first await, so a second backup (the daily one and one from the chat) can't start meanwhile.
+        CancellationTokenSource cancel = running = new CancellationTokenSource();
         try
         {
+            string? where = await Task.Run(() => BackupEngine.Resolve(destination, id));
+            if (where is null)
+                return new BackupOutcome { Problem = $"The backup drive isn't there ({destination}). Plug it in, then try again." };
+
+            Changed?.Invoke();
             List<string> folders = [.. Folders];
-            CancellationToken token = running.Token;
+            CancellationToken token = cancel.Token;
             BackupOutcome outcome = await Task.Run(() => BackupEngine.Run(folders, where, id, DateTime.Now, token));
             if (outcome.Finished) state.LastBackupUtc = DateTime.UtcNow;
             state.LastSummary = outcome.Summary();
@@ -106,8 +108,8 @@ public sealed class Backups(AppConfig config, string configPath, string statePat
         }
         finally
         {
-            running.Dispose();
             running = null;
+            cancel.Dispose();
             Changed?.Invoke();
         }
     }

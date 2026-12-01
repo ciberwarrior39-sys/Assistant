@@ -48,8 +48,9 @@ public static partial class PrivateCues
     [GeneratedRegex(@"[A-Za-z]:\\")]
     private static partial Regex WindowsPath();
 
-    // "report.docx", "song.mp3": a file name.
-    [GeneratedRegex(@"\b[\w-]+\.(docx?|xlsx?|pptx?|pdf|txt|csv|png|jpe?g|gif|mp[34]|wav|zip|rar|7z|exe|msi|cs|py|js|html?|json|md|unity|blend|psd)\b")]
+    // "report.docx", "song.mp3": a file name. At most 255 characters (Windows' limit), so a long pasted "a-b-c-…" run
+    // isn't tried from every word in it to its end.
+    [GeneratedRegex(@"\b[\w-]{1,255}\.(docx?|xlsx?|pptx?|pdf|txt|csv|png|jpe?g|gif|mp[34]|wav|zip|rar|7z|exe|msi|cs|py|js|html?|json|md|unity|blend|psd)\b")]
     private static partial Regex FileName();
 
     [GeneratedRegex(@"\b(my|mine|ми|моя|моят|моите|моето|мой)\b")]

@@ -209,7 +209,7 @@ public sealed partial class OrganizerAnswers(NotesStore notes, TodoStore todos, 
             {
                 if (start.Index == 0) continue;
                 if (WhenParser.Parse(rest[start.Index..], now) is { } due)
-                    return SetReminder(due, rest[..start.Index].Trim(), now);
+                    return SetReminder(due, WhenParser.After(rest[start.Index..]), rest[..start.Index].Trim(), now);
             }
             return new OrganizerReply(NotUnderstood, []);
         }
@@ -224,13 +224,17 @@ public sealed partial class OrganizerAnswers(NotesStore notes, TodoStore todos, 
         "I didn't understand when. Try \"at 18:00\", \"tomorrow at 9\", \"on Friday at 10\" or \"in 2 hours\".";
 
     OrganizerReply SetReminder(string when, string what, DateTime now) =>
-        WhenParser.Parse(when, now) is { } due ? SetReminder(due, what, now) : new OrganizerReply(NotUnderstood, []);
+        WhenParser.Parse(when, now) is { } due ? SetReminder(due, WhenParser.After(when), what, now) : new OrganizerReply(NotUnderstood, []);
 
-    OrganizerReply SetReminder(DateTime due, string what, DateTime now)
+    // after: set for "in 2 hours" and the like. That is counted in real time from now, not on the wall clock, so it is
+    // still 2 hours when the clocks change on the way; the reply then names the time the clock will really show.
+    OrganizerReply SetReminder(DateTime due, TimeSpan? after, string what, DateTime now)
     {
         what = NotesStore.OneLine(what);
         if (due <= now) return new OrganizerReply("That time has already passed. Say another one, for example \"tomorrow at 9\".", []);
-        if (!reminders.At(due, what)) return new OrganizerReply("That's a lot of reminders already. Cancel some first.", []);
+        bool added = after is { } length ? reminders.After(length, what) : reminders.At(due, what);
+        if (!added) return new OrganizerReply("That's a lot of reminders already. Cancel some first.", []);
+        if (after is { } inRealTime) due = WallClock.After(now, inRealTime, TimeZoneInfo.Local);
         string when = Describe(due, now);
         // "…: call the bank" reads right in English and in Bulgarian ("…: да се обадя в банката").
         return new OrganizerReply(what.Length > 0 ? $"OK, I'll remind you {when}: {what}." : $"OK, I'll remind you {when}.", []);
@@ -378,13 +382,14 @@ public sealed partial class OrganizerAnswers(NotesStore notes, TodoStore todos, 
     static readonly Regex[] RemindWhenWhat =
     [
         new(@"^(?:please\s+)?remind\s+me\s+(?!to\s)(?<when>.+?)\s+to\s+(?<what>.+)$", Options),
-        new(@"^напомни\s+ми\s+(?!да\s)(?<when>.+?)\s+да\s+(?<what>.+)$", Options),
+        // "да" stays in the label: "…: да се обадя на мама" (see SetReminder).
+        new(@"^напомни\s+ми\s+(?!да\s)(?<when>.+?)\s+(?<what>да\s+.+)$", Options),
     ];
 
     static readonly Regex[] RemindWhatWhen =
     [
         new(@"^(?:please\s+)?remind\s+me\s+to\s+(?<rest>.+)$", Options),
-        new(@"^напомни\s+ми\s+да\s+(?<rest>.+)$", Options),
+        new(@"^напомни\s+ми\s+(?<rest>да\s+.+)$", Options),
     ];
 
     static readonly Regex[] RemindWhenOnly =

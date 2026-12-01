@@ -244,31 +244,36 @@ static class CheckUp
         string wanted = name.Trim();
         if (gameMode) return new ActionReply("A game is running, so I'm not closing anything right now.");
 
-        var found = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase); // program name -> name to show
-        Process[] processes = Process.GetProcesses();
-        try
+        // Walking every process and reading its program file takes a while: off the UI thread.
+        Dictionary<string, string> found = await Task.Run(() =>
         {
-            foreach (Process process in processes)
+            var matches = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase); // program name -> name to show
+            Process[] processes = Process.GetProcesses();
+            try
             {
-                string program;
-                try
+                foreach (Process process in processes)
                 {
-                    program = process.ProcessName;
+                    string program;
+                    try
+                    {
+                        program = process.ProcessName;
+                    }
+                    catch (InvalidOperationException)
+                    {
+                        continue; // ended meanwhile
+                    }
+                    if (matches.ContainsKey(program) || NeverClose.Contains(program) || IsThisApp(program) || !HasVisibleWindow(process)) continue;
+                    string? friendly = FriendlyName(process);
+                    if (Means(wanted, program) || (friendly is not null && Means(wanted, friendly)) || Means(wanted, WindowTitle(process)))
+                        matches[program] = friendly ?? program;
                 }
-                catch (InvalidOperationException)
-                {
-                    continue; // ended meanwhile
-                }
-                if (found.ContainsKey(program) || NeverClose.Contains(program) || IsThisApp(program) || !HasVisibleWindow(process)) continue;
-                string? friendly = FriendlyName(process);
-                if (Means(wanted, program) || (friendly is not null && Means(wanted, friendly)) || Means(wanted, WindowTitle(process)))
-                    found[program] = friendly ?? program;
             }
-        }
-        finally
-        {
-            foreach (Process process in processes) process.Dispose();
-        }
+            finally
+            {
+                foreach (Process process in processes) process.Dispose();
+            }
+            return matches;
+        }, ct);
 
         // An exact program name beats looser matches ("word" also sits in a browser tab's title).
         var exact = found.Where(app => Same(app.Key, wanted) || Same(app.Value, wanted)).ToList();

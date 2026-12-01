@@ -99,15 +99,17 @@ public static partial class MathText
         bool math = HasLatex(text) || MathDollars().IsMatch(text) || PlainPower().IsMatch(text);
         if (!math) return text;
 
-        text = DisplayDollars().Replace(text, match => match.Groups[1].Value);
-        text = MathDollars().Replace(text, match => match.Groups[1].Value);
+        // Alignment marks ("u &= ...", "1 & 2 \\") go only inside maths: "Salt & pepper" keeps its "&".
+        text = DisplayDollars().Replace(text, match => Unaligned(match.Groups[1].Value));
+        text = MathDollars().Replace(text, match => Unaligned(match.Groups[1].Value));
+        text = MathBlock().Replace(text, match => Unaligned(match.Value));
+        text = AlignedLine().Replace(text, match => Unaligned(match.Value));
         text = LatexEnvironment().Replace(text, ""); // \begin{aligned} ... \end{aligned}: only the lines inside stay
         text = LineBreak().Replace(text, "\n"); // before \[ goes, since "\\[2pt]" contains it
         text = text.Replace(@"\(", "").Replace(@"\)", "").Replace(@"\[", "").Replace(@"\]", "");
         text = text.Replace(@"\,", " ").Replace(@"\;", " ").Replace(@"\:", " ").Replace(@"\!", "").Replace(@"\ ", " ")
                    .Replace(@"\{", OpenSet).Replace(@"\}", CloseSet).Replace(@"\|", "‖")
                    .Replace(@"\&", Ampersand).Replace(@"\%", "%").Replace(@"\$", "$").Replace(@"\#", "#").Replace(@"\_", "_");
-        text = text.Replace("&", ""); // alignment marks: "u &= ..." → "u = ..."
 
         text = Symbol(text, keepUnknown: true);
 
@@ -133,6 +135,9 @@ public static partial class MathText
         text = text.Replace(OpenSet, "{").Replace(CloseSet, "}").Replace(Ampersand, "&"); // \{1, 2\} was a set: its braces stay
         return Spaces().Replace(text, " ");
     }
+
+    // "u &= ..." → "u = ...". "\&" is a real "&" (but "\\&" is a line break, then a mark).
+    static string Unaligned(string math) => AlignMark().Replace(math, "");
 
     static bool HasLatex(string text) =>
         Command().Matches(text).Any(match => Symbols.ContainsKey(match.Groups[1].Value) || Structural.Contains(match.Groups[1].Value));
@@ -234,6 +239,17 @@ public static partial class MathText
 
     [GeneratedRegex(@"\\(?:begin|end)\s*\{[A-Za-z*]*\}(?:\{[^{}]*\})?")]
     private static partial Regex LatexEnvironment();
+
+    [GeneratedRegex(@"(?<!(?<!\\)\\)&")]
+    private static partial Regex AlignMark();
+
+    // \begin{aligned} ... \end{aligned}, \[ ... \] and \( ... \): maths, alignment marks and all.
+    [GeneratedRegex(@"\\begin\s*\{([A-Za-z*]+)\}.*?\\end\s*\{\1\}|\\\[.*?\\\]|\\\(.*?\\\)", RegexOptions.Singleline)]
+    private static partial Regex MathBlock();
+
+    // A line of aligned maths outside any block: a row ending in "\\", or lined up on a relation ("&=", "& \leq").
+    [GeneratedRegex(@"^.*(?:\\\\|&[ \t]*(?:[=<>≤≥≈]|\\[A-Za-z])).*$", RegexOptions.Multiline)]
+    private static partial Regex AlignedLine();
 
     [GeneratedRegex(@"\\([A-Za-z]+)")]
     private static partial Regex Command();

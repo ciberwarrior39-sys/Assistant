@@ -314,6 +314,7 @@ static partial class InternetCheck
         {
             // Stopped on purpose.
         }
+        ct.ThrowIfCancellationRequested(); // stopped by the user: no half-measured result
 
         if (endBytes == 0) return (0, 0);
         // A line so fast that the cap came before the warm-up ended: measure the whole run instead.
@@ -454,15 +455,22 @@ static partial class InternetCheck
     {
         try
         {
-            using var process = Process.Start(new ProcessStartInfo("netsh", "wlan show interfaces")
+            // Windows' own netsh, not whatever "netsh" is found first in the app's or the current folder.
+            using var process = Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "netsh.exe"), "wlan show interfaces")
             {
                 CreateNoWindow = true,
                 UseShellExecute = false,
                 RedirectStandardOutput = true,
             });
             if (process is null) return null;
-            string output = process.StandardOutput.ReadToEnd();
-            process.WaitForExit(3000);
+            // A netsh that hangs (a stuck WLAN service) must not hold up the whole check-up.
+            Task<string> reading = process.StandardOutput.ReadToEndAsync();
+            if (Task.WhenAny(reading, Task.Delay(TimeSpan.FromSeconds(3))).GetAwaiter().GetResult() != reading)
+            {
+                process.Kill();
+                return null;
+            }
+            string output = reading.GetAwaiter().GetResult();
 
             string? name = null;
             int? signal = null;

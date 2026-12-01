@@ -16,9 +16,9 @@ public sealed record HardwarePlan(GpuInfo? Gpu, double RamGb, string Model, bool
                                   string? TryModel = null);
 
 /// <summary>
-/// Picks the local model from the graphics card, following the setup plan: NVIDIA 4–6 GB gets qwen3.5:2b (with the
-/// bigger qwen3.5:4b to try: 4 GB doesn't hold all of it, so part runs on the processor and only timing it on the PC
-/// tells whether that is quick enough), 8 GB or more gets qwen3.5:4b, AMD needs Ollama's ROCm package, and without a usable GPU
+/// Picks the local model from the graphics card: the biggest one that fits in its memory completely
+/// (<see cref="ModelCatalog.Fitting"/>), with the next size up to try when part of it could run on the processor and only
+/// timing it on the PC tells whether that is quick enough. AMD needs Ollama's ROCm package, and without a usable GPU
 /// a tiny model runs on the CPU with the free cloud recommended. Reads the driver's registry entries only.
 /// </summary>
 public static class HardwareCheck
@@ -33,19 +33,26 @@ public static class HardwareCheck
             .OrderByDescending(card => card.VramBytes)
             .FirstOrDefault();
 
-        if (gpu is { VramGb: >= 7.5 })
-            return new HardwarePlan(gpu, ram, ModelCatalog.Big, gpu.Vendor == "AMD", false,
-                $"{gpu.Name} with {gpu.VramGb:0} GB of video memory: room for the bigger qwen3.5:4b model.");
-        if (gpu is { VramGb: >= 3.5 })
-            return new HardwarePlan(gpu, ram, ModelCatalog.Small, gpu.Vendor == "AMD", false,
-                $"{gpu.Name} with {gpu.VramGb:0} GB of video memory: qwen3.5:2b fits it well. The smarter qwen3.5:4b may too: "
-                + "after setup, the assistant offers to try it and keeps it only if it answers quickly enough here.",
-                TryModel: ModelCatalog.Big);
+        if (gpu is { VramGb: >= 3.5 }) return ForCard(gpu, ram);
 
         return new HardwarePlan(gpu, ram, "qwen3.5:0.8b", false, true,
             (gpu is null ? "No graphics card that can run models was found" : $"{gpu.Name} has too little video memory")
             + ", so a tiny model (qwen3.5:0.8b) will run on the processor. It's slower and simpler: "
             + "connecting the free cloud chat on the last page is recommended.");
+    }
+
+    /// <summary>The plan for a usable graphics card, with why that model: what the wizard shows first.</summary>
+    public static HardwarePlan ForCard(GpuInfo gpu, double ram)
+    {
+        LocalModelInfo fits = ModelCatalog.Fitting(gpu.VramGb);
+        LocalModelInfo? bigger = ModelCatalog.ToTry(gpu.VramGb);
+        string why = $"{gpu.Name} has {gpu.VramGb:0} GB of video memory. {fits.Name} ({fits.DownloadGb:0.0} GB) is the biggest model that "
+                   + "fits in it completely, so it answers from the graphics card alone: quick, and games and other programs stay smooth. "
+                   + "A model that doesn't fit spills over onto the processor, which makes every answer slow.";
+        if (bigger is not null)
+            why += $" The smarter {bigger.Name} ({bigger.DownloadGb:0.0} GB) might still be quick enough here: after setup, the assistant "
+                 + "offers to time it on this PC and keeps it only if it is.";
+        return new HardwarePlan(gpu, ram, fits.Name, gpu.Vendor == "AMD", false, why, bigger?.Name);
     }
 
     /// <summary>Graphics cards from their driver entries. The 64-bit memory value is used because the 32-bit one stops at 4 GB.</summary>

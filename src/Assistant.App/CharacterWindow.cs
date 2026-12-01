@@ -104,9 +104,14 @@ public sealed class CharacterWindow : Window
         Width = BaseWidth;
         Height = BaseHeight;
 
-        Point? saved = CharacterPlacement.Load(placementFile);
+        Point? saved = CharacterPlacement.Load(placementFile, Width, Height);
         Left = saved?.X ?? SystemParameters.WorkArea.Right - Width - 16;
         Top = saved?.Y ?? SystemParameters.WorkArea.Bottom - Height - 8;
+
+        // A monitor unplugged or the screens rearranged: if it's now off every screen, it comes back to the nearest one.
+        // SystemEvents is static, so the handler goes when the window does (or it would keep the window alive).
+        Microsoft.Win32.SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
+        Closed += (_, _) => Microsoft.Win32.SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
 
         var motion = new TransformGroup();
         motion.Children.Add(stretch);
@@ -287,10 +292,10 @@ public sealed class CharacterWindow : Window
         CharacterPlacement.Save(placementFile, Left, Top);
     }
 
-    // Docks to the edges of the main screen's work area when dropped close to one.
+    // Docks to the edges of its screen's work area when dropped close to one.
     void SnapToEdges()
     {
-        Rect area = SystemParameters.WorkArea;
+        Rect area = ScreenWorkArea();
         if (Math.Abs(Left - area.Left) < SnapDistance) Left = area.Left;
         if (Math.Abs(area.Right - (Left + Width)) < SnapDistance) Left = area.Right - Width;
         if (Math.Abs(Top - area.Top) < SnapDistance) Top = area.Top;
@@ -419,7 +424,7 @@ public sealed class CharacterWindow : Window
     public void Walk()
     {
         if (!IsVisible || bubble.IsVisible) return;
-        Rect area = SystemParameters.WorkArea;
+        Rect area = ScreenWorkArea();
         double distance = Random.Shared.Next(120, 320) * (Random.Shared.Next(2) == 0 ? -1 : 1);
         double target = Math.Clamp(Left + distance, area.Left, area.Right - Width);
         if (Math.Abs(target - Left) < 40) target = Math.Clamp(Left - distance, area.Left, area.Right - Width);
@@ -436,6 +441,32 @@ public sealed class CharacterWindow : Window
         walking = true;
         Motion.Loop(hop, TranslateTransform.YProperty, 0, -6, 0.4);
         BeginAnimation(LeftProperty, walk);
+    }
+
+    // The work area of the screen the character is on (in WPF units), so a walk on a second screen stays on it instead
+    // of heading for the main screen's edges (and ending up off every screen when the two aren't the same height).
+    Rect ScreenWorkArea() => Screens.WorkAreaOf(Bounds);
+
+    // Runs on Windows' own thread for these events: the work is done on the window's.
+    void OnDisplaySettingsChanged(object? sender, EventArgs e) => Dispatcher.BeginInvoke(ComeBackOnScreen);
+
+    // Off every screen now (its monitor is gone): to the bottom-right corner of the nearest one, like the first start.
+    void ComeBackOnScreen()
+    {
+        IReadOnlyList<Assistant.Core.ScreenRect> areas = Screens.WorkAreas();
+        var here = new Assistant.Core.ScreenRect(Left, Top, Width, Height);
+        if (areas.Count == 0 || Assistant.Core.ScreenAreas.IsOnAny(areas, here)
+            || Assistant.Core.ScreenAreas.Nearest(areas, here) is not { } area)
+            return;
+
+        StopWalking();
+        pointBack.Stop();
+        pointHome = null;
+        BeginAnimation(LeftProperty, null);
+        BeginAnimation(TopProperty, null);
+        (Left, Top) = Assistant.Core.ScreenAreas.Corner(area, Width, Height);
+        CharacterPlacement.Save(placementFile, Left, Top);
+        if (bubble.IsVisible) bubble.Preview(Bounds); // the chat moves along, without taking the focus
     }
 
     // ---- Pointing at something on the screen (the guide's "I can't see it") -------------------------------------

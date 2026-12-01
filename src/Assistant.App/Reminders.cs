@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Windows.Threading;
 using Assistant.Core;
+using Assistant.Core.Diagnostics;
 using Assistant.Core.Organizer;
 
 namespace Assistant.App;
@@ -9,6 +10,8 @@ namespace Assistant.App;
 /// Timers ("set a timer for 5 minutes") and reminders ("remind me tomorrow at 9 to call the bank"), kept in
 /// reminders.json so they survive quitting and restarting. A clock checks once a second; when one is due, Due is raised
 /// on the UI thread with the text to show and say. Whatever fell due while the app was closed is collected as missed.
+/// Due times are kept and compared in UTC, so the clocks going back or forward never makes one go off an hour late;
+/// the user only ever sees them on the wall clock.
 /// </summary>
 public sealed class Reminders : IReminders
 {
@@ -23,10 +26,18 @@ public sealed class Reminders : IReminders
     public Reminders(ReminderStore store)
     {
         this.store = store;
-        missed = store.TakeDue(DateTime.Now).ToList();
+        missed = store.TakeDue(DateTime.UtcNow).ToList();
         clock.Tick += (_, _) =>
         {
-            foreach (ReminderEntry entry in store.TakeDue(DateTime.Now)) Due?.Invoke(Message(entry));
+            // Already taken out of reminders.json: one failing handler mustn't swallow the rest.
+            foreach (ReminderEntry entry in store.TakeDue(DateTime.UtcNow))
+            {
+                try { Due?.Invoke(Message(entry)); }
+                catch (Exception ex)
+                {
+                    DiagnosticLog.Error("Showing a due reminder failed", ex);
+                }
+            }
         };
         clock.Start();
     }
@@ -39,15 +50,21 @@ public sealed class Reminders : IReminders
     {
         if (missed.Count == 0) return null;
         string list = string.Join("; ", missed.Select(entry =>
-            $"{(entry.Text.Length > 0 ? entry.Text : entry.Timer ? "a timer" : "a reminder")} " +
-            $"(due {entry.Due.ToString(entry.Due.Date == DateTime.Today ? "HH:mm" : "ddd d MMM HH:mm", CultureInfo.InvariantCulture)})"));
+        {
+            DateTime due = store.ToLocal(entry.Due);
+            return $"{(entry.Text.Length > 0 ? entry.Text : entry.Timer ? "a timer" : "a reminder")} " +
+                   $"(due {due.ToString(due.Date == DateTime.Today ? "HH:mm" : "ddd d MMM HH:mm", CultureInfo.InvariantCulture)})";
+        }));
         missed.Clear();
         return $"While I was off, you missed: {list}.";
     }
 
-    public bool Start(TimeSpan after, string label) => Add(new ReminderEntry(DateTime.Now + after, label, Timer: true));
+    public bool Start(TimeSpan after, string label) => Add(new ReminderEntry(DateTime.UtcNow + after, label, Timer: true));
 
-    public bool At(DateTime due, string label) => Add(new ReminderEntry(due, label, Timer: false));
+    // A wall clock time ("tomorrow at 9"): turned into UTC here.
+    public bool At(DateTime due, string label) => Add(new ReminderEntry(store.ToUtc(due), label, Timer: false));
+
+    public bool After(TimeSpan after, string label) => Add(new ReminderEntry(DateTime.UtcNow + after, label, Timer: false));
 
     bool Add(ReminderEntry entry)
     {
@@ -57,10 +74,10 @@ public sealed class Reminders : IReminders
     }
 
     public IReadOnlyList<(string Label, TimeSpan Left)> Running =>
-        store.All.Select(entry => (entry.Text, Max(TimeSpan.Zero, entry.Due - DateTime.Now))).ToList();
+        store.All.Select(entry => (entry.Text, Max(TimeSpan.Zero, entry.Due - DateTime.UtcNow))).ToList();
 
     public IReadOnlyList<(string Label, DateTime Due, bool Timer)> Upcoming =>
-        store.All.Select(entry => (entry.Text, entry.Due, entry.Timer)).ToList();
+        store.All.Select(entry => (entry.Text, store.ToLocal(entry.Due), entry.Timer)).ToList();
 
     public int CancelAll() => store.Clear();
 

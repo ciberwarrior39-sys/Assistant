@@ -106,7 +106,7 @@ public sealed class ReviewSchedule(string path)
         {
             if (File.Exists(path)) return JsonSerializer.Deserialize<State>(File.ReadAllText(path), Options) ?? new State();
         }
-        catch (Exception ex) when (ex is JsonException or IOException)
+        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
         {
             DiagnosticLog.Error("review.json could not be read; starting the weekly review clock again", ex);
         }
@@ -119,7 +119,7 @@ public sealed class ReviewSchedule(string path)
         {
             Assistant.Core.Storage.SafeFile.WriteAllText(path, JsonSerializer.Serialize(state, Options));
         }
-        catch (IOException ex)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             DiagnosticLog.Error("Could not write review.json", ex);
         }

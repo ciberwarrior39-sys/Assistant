@@ -11,17 +11,25 @@ public static class SafeFile
 {
     static readonly UTF8Encoding Utf8 = new(encoderShouldEmitUTF8Identifier: false);
 
-    public static void WriteAllText(string path, string text)
-    {
-        string temp = path + ".tmp";
-        File.WriteAllText(temp, text, Utf8);
-        File.Move(temp, path, overwrite: true);
-    }
+    public static void WriteAllText(string path, string text) => Replace(path, writer => writer.Write(text));
 
-    public static void WriteAllLines(string path, IEnumerable<string> lines)
+    public static void WriteAllLines(string path, IEnumerable<string> lines) => Replace(path, writer =>
+    {
+        foreach (string line in lines) writer.WriteLine(line);
+    });
+
+    // The temporary file reaches the disk before it takes the old one's place: otherwise Windows may save the rename
+    // first, and a power cut right after leaves an empty or half-written file where the old one was.
+    static void Replace(string path, Action<StreamWriter> write)
     {
         string temp = path + ".tmp";
-        File.WriteAllLines(temp, lines, Utf8);
+        using (var stream = new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None))
+        using (var writer = new StreamWriter(stream, Utf8))
+        {
+            write(writer);
+            writer.Flush();
+            stream.Flush(flushToDisk: true);
+        }
         File.Move(temp, path, overwrite: true);
     }
 }

@@ -5,7 +5,7 @@ namespace Assistant.Core.Storage;
 /// </summary>
 public sealed class DataFolder(string root)
 {
-    const string DefaultExclusions = """
+    internal const string DefaultExclusions = """
         {
           "apps": ["KeePass.exe", "KeePassXC.exe", "1Password.exe", "Bitwarden.exe"],
           "windowTitlesContaining": ["InPrivate", "Incognito", "Private Browsing"]

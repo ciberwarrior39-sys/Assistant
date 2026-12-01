@@ -130,6 +130,23 @@ public partial class App : Application
         };
         AppDomain.CurrentDomain.UnhandledException += (_, args) =>
             DiagnosticLog.Error("Crash outside the window thread", args.ExceptionObject as Exception);
+
+        // A failure before the character is up (Documents not writable, a broken config.json) would otherwise leave an
+        // invisible process holding the single-instance lock, so every later start says "already running".
+        try
+        {
+            Start(e, importFile);
+        }
+        catch (Exception ex) when (MainWindow is not CharacterWindow)
+        {
+            DiagnosticLog.Error("The assistant couldn't start", ex);
+            MessageBox.Show($"The assistant couldn't start: {ex.Message}\n\nDetails are in {DiagnosticLog.FolderPath}", "Assistant");
+            Shutdown();
+        }
+    }
+
+    void Start(StartupEventArgs e, string? importFile)
+    {
         DiagnosticLog.Info("Starting");
 
         DataFolder data = DataFolder.Default();
@@ -228,7 +245,7 @@ public partial class App : Application
         var organizer = new OrganizerAnswers(new NotesStore(data.NotesFile), new TodoStore(data.TodoFile), reminders);
         var windowCapture = new WindowCapture(exclusions, config.GameExecutables); // "look at this": the window the user was using
         var localModel = new OllamaProvider(ollama, config.Model, config.ContextSize) { KeepAlive = profile.ModelKeepAlive };
-        AssistantService? service = null; // the memory tools check the message being answered
+        AssistantService? service = null; // the memory and screen tools check the message being answered
         Func<string> currentUserText = () => service?.CurrentUserText ?? "";
         var tools = new List<ITool>
         {
@@ -238,7 +255,7 @@ public partial class App : Application
             new RecallTool(memory),
             new ForgetTool(memory, currentUserText),
         };
-        if (profile.ScreenReading) tools.Add(new LookAtScreenTool(localModel, windowCapture.Capture));
+        if (profile.ScreenReading) tools.Add(new LookAtScreenTool(localModel, windowCapture.Capture, currentUserText));
         var assistant = new AssistantService(localModel, tools, cloud, memory, reminders)
         {
             LocalModelEnabled = profile.LocalModel,
@@ -305,11 +322,16 @@ public partial class App : Application
         };
         installUpdate = async () =>
         {
-            if (await updates.InstallNowAsync() is { } problem)
+            // Like Updater.InstallNowAsync, but through RestartToUpdate below: Velopack exits the process at once, so the
+            // activity log, the voice, the app's Ollama and the tray icon are closed down first.
+            string result = await updates.CheckNowAsync();
+            if (updates.HasPendingUpdate)
             {
-                character.ShowAgain();
-                bubble.Say(problem);
+                RestartToUpdate();
+                return;
             }
+            character.ShowAgain();
+            bubble.Say(result);
         };
         updater.Start(() => config.UpdateMode);
         StartWithWindows.Sync(config.StartWithWindows);
@@ -408,11 +430,13 @@ public partial class App : Application
                 settingsWindow.Activate();
                 return;
             }
+            AppConfig previewed = config; // Settings' copy while it previews unsaved changes
             settingsWindow = new SettingsWindow(new SettingsHost(
                 config,
                 data.ConfigFile,
                 ApplyLive: edited =>
                 {
+                    previewed = edited;
                     Theme.Apply(Resources, edited.Appearance);
                     character.ApplyAppearance(edited.Appearance);
                     bubble.ApplyAppearance(edited.Appearance);
@@ -425,6 +449,7 @@ public partial class App : Application
                     voice?.ConfigureVoice(edited.VoiceName, edited.VoiceRate);
                     testSpeaker?.Configure(edited.VoiceName, edited.VoiceRate);
                     shortcutKeys.Paused = assistant.CloudOnly && edited.ShortcutsPauseInGames; // CloudOnly: game mode is on
+                    shortcutKeys.Previewing = ReferenceEquals(edited, config) ? null : edited.Shortcuts;
                     shortcutKeys.Apply();
                 },
                 PreviewMood: shown =>
@@ -444,7 +469,7 @@ public partial class App : Application
                         voice.Announce(text);
                         return;
                     }
-                    testSpeaker ??= new Speaker(config.VoiceName, config.VoiceRate, piper);
+                    testSpeaker ??= new Speaker(previewed.VoiceName, previewed.VoiceRate, piper);
                     testSpeaker.Speak(text);
                 },
                 Restart: Restart,
@@ -912,6 +937,8 @@ public partial class App : Application
     /// <summary>Installs a downloaded update now: closes everything cleanly, then Velopack restarts the new version.</summary>
     void RestartToUpdate()
     {
+        // Nothing to install: closing everything down would leave the app running without voice, Ollama or tray icon.
+        if (updater?.HasPendingUpdate != true) return;
         tracker?.Flush(DateTime.Now);
         tracker = null;
         voice?.Dispose();
@@ -971,7 +998,18 @@ public partial class App : Application
         singleInstance?.Dispose();
         singleInstance = null;
         DiagnosticLog.Info("Restarting for new settings");
-        Process.Start(new ProcessStartInfo(Environment.ProcessPath!) { UseShellExecute = true });
+        try
+        {
+            Process.Start(new ProcessStartInfo(Environment.ProcessPath!) { UseShellExecute = true });
+        }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException or IOException)
+        {
+            // No new copy: this one keeps running, so it takes the lock back (a later start must still see it).
+            DiagnosticLog.Error("Restarting failed", ex);
+            singleInstance = new Mutex(true, @"Local\Assistant.SingleInstance", out _);
+            MessageBox.Show("The assistant couldn't restart itself. Quit it and start it again for the new settings.", "Assistant");
+            return;
+        }
         Shutdown();
     }
 

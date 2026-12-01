@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.IO.Compression;
 using System.Net.Http;
 using System.Net.Http.Json;
+using System.Security.Cryptography;
 using System.Text.Json;
 using Assistant.Core.Diagnostics;
 using Assistant.Core.Understanding;
@@ -26,6 +27,8 @@ public sealed class OllamaRuntime(HttpClient http)
     public static readonly Uri EmbeddedUrl = new($"http://127.0.0.1:{Port}/");
     public static readonly Uri UsualUrl = new("http://localhost:11434/");
 
+    // Always the latest release, so there's no fixed SHA-256 to check it against (unlike the other downloads): only
+    // HTTPS to GitHub protects it.
     const string ReleaseBase = "https://github.com/ollama/ollama/releases/latest/download/";
 
     static string AppFolder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Assistant");
@@ -95,10 +98,11 @@ public sealed class OllamaRuntime(HttpClient http)
         {
             if (process is { HasExited: false }) process.Kill(entireProcessTree: true);
         }
-        catch (InvalidOperationException)
+        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception or AggregateException)
         {
-            // Already gone.
+            // Already gone, or a runner under it couldn't be ended (the app is quitting anyway).
         }
+        process?.Dispose();
         process = null;
     }
 
@@ -242,35 +246,70 @@ public sealed class OllamaRuntime(HttpClient http)
     static string Capitalize(string text) => text.Length == 0 ? text : char.ToUpperInvariant(text[0]) + text[1..];
 }
 
-/// <summary>Plain file downloads with progress, written to a temporary name first so a broken download is never used.</summary>
+/// <summary>
+/// Plain file downloads with progress, written to a temporary name first so a broken download is never used.
+/// A file of a fixed version comes with its SHA-256: anything else that arrives (a changed file on the server, or
+/// one swapped on the way) is deleted and the download fails with an IOException, which every caller already handles.
+/// </summary>
 public static class Downloads
 {
-    public static async Task FileAsync(HttpClient http, Uri source, string target, string stage, IProgress<SetupProgress> progress, CancellationToken ct)
+    public static async Task FileAsync(HttpClient http, Uri source, string target, string stage, IProgress<SetupProgress> progress,
+                                       CancellationToken ct, string? sha256 = null)
     {
         using HttpResponseMessage response = await http.GetAsync(source, HttpCompletionOption.ResponseHeadersRead, ct);
         response.EnsureSuccessStatusCode();
         long total = response.Content.Headers.ContentLength ?? 0;
 
         string partial = target + ".download";
-        await using (Stream input = await response.Content.ReadAsStreamAsync(ct))
-        await using (FileStream output = File.Create(partial))
+        try
         {
-            var buffer = new byte[1 << 16];
-            long done = 0;
-            var lastReport = Stopwatch.StartNew();
-            int read;
-            while ((read = await input.ReadAsync(buffer, ct)) > 0)
+            using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+            await using (Stream input = await response.Content.ReadAsStreamAsync(ct))
+            await using (FileStream output = File.Create(partial))
             {
-                await output.WriteAsync(buffer.AsMemory(0, read), ct);
-                done += read;
-                if (lastReport.ElapsedMilliseconds >= 150)
+                var buffer = new byte[1 << 16];
+                long done = 0;
+                var lastReport = Stopwatch.StartNew();
+                int read;
+                while ((read = await input.ReadAsync(buffer, ct)) > 0)
                 {
-                    progress.Report(new SetupProgress(stage, done, total));
-                    lastReport.Restart();
+                    await output.WriteAsync(buffer.AsMemory(0, read), ct);
+                    hash.AppendData(buffer, 0, read);
+                    done += read;
+                    if (lastReport.ElapsedMilliseconds >= 150)
+                    {
+                        progress.Report(new SetupProgress(stage, done, total));
+                        lastReport.Restart();
+                    }
                 }
+                progress.Report(new SetupProgress(stage, done, total));
             }
-            progress.Report(new SetupProgress(stage, done, total));
+
+            string got = Convert.ToHexStringLower(hash.GetHashAndReset());
+            if (sha256 is not null && !got.Equals(sha256, StringComparison.OrdinalIgnoreCase))
+            {
+                DiagnosticLog.Info($"Download of {source} didn't match: expected SHA-256 {sha256}, got {got}");
+                throw new IOException($"The downloaded {Path.GetFileName(target)} isn't the expected file, so it wasn't used.");
+            }
+            File.Move(partial, target, overwrite: true);
         }
-        File.Move(partial, target, overwrite: true);
+        catch
+        {
+            // Failed, cancelled or not the expected file: nothing half-written stays behind.
+            DeleteQuietly(partial);
+            throw;
+        }
+    }
+
+    /// <summary>True if the file's SHA-256 is this one (hex, either case).</summary>
+    public static bool HasSha256(string file, string sha256)
+    {
+        using FileStream stream = File.OpenRead(file);
+        return Convert.ToHexStringLower(SHA256.HashData(stream)).Equals(sha256, StringComparison.OrdinalIgnoreCase);
+    }
+
+    static void DeleteQuietly(string file)
+    {
+        try { File.Delete(file); } catch (IOException) { } catch (UnauthorizedAccessException) { }
     }
 }

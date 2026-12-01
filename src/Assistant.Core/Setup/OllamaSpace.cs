@@ -70,7 +70,7 @@ public static class OllamaSpace
                     process.Kill(entireProcessTree: true);
                     process.WaitForExit(5000);
                 }
-                catch (Exception ex) when (ex is InvalidOperationException or Win32Exception or NotSupportedException)
+                catch (Exception ex) when (ex is InvalidOperationException or Win32Exception or NotSupportedException or AggregateException)
                 {
                     // Already gone, or not ours to stop.
                 }
@@ -160,7 +160,17 @@ public static class OllamaSpace
     {
         if (!Directory.Exists(folder)) return 0;
         long freed = 0;
-        foreach (FileInfo file in new DirectoryInfo(folder).EnumerateFiles("*", SearchOption.AllDirectories).ToList())
+        List<FileInfo> files;
+        try
+        {
+            files = new DirectoryInfo(folder).EnumerateFiles("*", SearchOption.AllDirectories).ToList();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            DiagnosticLog.Error("Couldn't list a folder to delete", ex);
+            return 0;
+        }
+        foreach (FileInfo file in files)
         {
             try
             {

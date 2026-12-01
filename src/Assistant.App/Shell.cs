@@ -44,13 +44,14 @@ static class Shell
         return System.Drawing.SystemIcons.Application;
     }
 
+    // The Process objects are disposed straight away: each holds a handle to the started program otherwise.
     public static void OpenFolder(string path) =>
-        Process.Start(new ProcessStartInfo("explorer.exe", $"\"{path}\"") { UseShellExecute = true });
+        Process.Start(new ProcessStartInfo("explorer.exe", $"\"{path}\"") { UseShellExecute = true })?.Dispose();
 
     public static void RevealFile(string path) =>
-        Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{path}\"") { UseShellExecute = true });
+        Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{path}\"") { UseShellExecute = true })?.Dispose();
 
     /// <summary>Opens a file with its default app. Throws Win32Exception when Windows can't open it.</summary>
     public static void OpenFile(string path) =>
-        Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
+        Process.Start(new ProcessStartInfo(path) { UseShellExecute = true })?.Dispose();
 }

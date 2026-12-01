@@ -2,7 +2,8 @@ namespace Assistant.Core.Search;
 
 /// <summary>
 /// Bulgarian Cyrillic and Latin letters, for file names typed in the other alphabet: "splavi" finds "Сплави.pptx" and
-/// "доклад" finds "doklad.docx". Uses the official Bulgarian transliteration (щ = sht, ъ = a, ю = yu, я = ya).
+/// "доклад" finds "doklad.docx". Uses the official Bulgarian transliteration (щ = sht, ъ = a, ю = yu, я = ya,
+/// but a final "ия" = ia).
 /// </summary>
 public static class Transliteration
 {
@@ -24,16 +25,23 @@ public static class Transliteration
 
         if (cyrillic)
         {
+            // "ия" at the end of a word is "ia" in the official system: София is Sofia.
+            bool finalIa = lower.EndsWith("ия", StringComparison.Ordinal);
             var text = new System.Text.StringBuilder();
-            foreach (char ch in lower)
+            foreach (char ch in finalIa ? lower[..^2] : lower)
                 text.Append(Letters.FirstOrDefault(letter => letter.Cyrillic[0] == ch).Latin ?? ch.ToString());
-            return text.ToString();
+            return finalIa ? text.Append("ia").ToString() : text.ToString();
         }
 
-        // Latin to Cyrillic: the longest letter group first, so "sht" becomes щ, not с-х-т.
+        // Latin to Cyrillic: the longest letter group first, so "sht" becomes щ, not с-х-т. A final "ia" is "ия" ("sofia").
         var result = new System.Text.StringBuilder();
         for (int i = 0; i < lower.Length;)
         {
+            if (i == lower.Length - 2 && lower.EndsWith("ia", StringComparison.Ordinal))
+            {
+                result.Append("ия");
+                break;
+            }
             var match = Letters
                 .Where(letter => letter.Cyrillic != "ъ" && letter.Cyrillic != "ь") // "a" and "y" read as а and й
                 .Where(letter => string.CompareOrdinal(lower, i, letter.Latin, 0, letter.Latin.Length) == 0)

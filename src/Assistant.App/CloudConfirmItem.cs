@@ -24,10 +24,16 @@ public sealed class CloudConfirmItem(string question, string screenText) : INoti
     /// <summary>"Show me where to click": what the user wants to do, and the names of the controls in their window.</summary>
     public bool ForGuide { get; init; }
 
-    public string QuestionLabel => ForGuide ? "What you want to do" : ForSelectedText ? "Your request" : "Your question";
-    public string TextLabel => ForGuide ? "Names of the buttons in that window" : ForSelectedText ? "Selected text" : "Text from your screen";
+    /// <summary>"Send what I found, names hidden": the private answers with placeholders, and what they stand for.</summary>
+    public Assistant.Core.Understanding.Masked? Found { get; init; }
 
-    public string Explanation => ForGuide
+    public string QuestionLabel => ForGuide ? "What you want to do" : ForSelectedText ? "Your request" : "Your question";
+    public string TextLabel => ForGuide ? "Names of the buttons in that window" : Found is not null ? "What I found, names hidden"
+                             : ForSelectedText ? "Selected text" : "Text from your screen";
+
+    public string Explanation => Found is not null
+        ? "Names, email addresses and phone numbers are replaced with [name 1], [email 1]…; the real ones stay here and are put back into the answer on this computer. Remove anything else private. Only your question and this text are sent (and logged in the sent folder)."
+        : ForGuide
         ? "Only this and these names are sent (and logged in the sent folder), so cloud chat can pick where to click. Delete any line that's private, such as a file or a person's name."
         : ForSelectedText
         ? "Only your request and this text are sent (and logged in the sent folder). Remove anything private first."

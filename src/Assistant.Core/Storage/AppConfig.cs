@@ -167,6 +167,10 @@ public sealed class AppConfig
     public string[] ModelOffersDone { get; set; } = [];
     public DateTime ModelOfferLaterUntil { get; set; }
 
+    // Settings this version doesn't know, written by a newer or an older one (both can run on one PC: the installed
+    // app and a development build share this file). Kept as they are, so loading and saving here never drops them.
+    [JsonExtensionData] public Dictionary<string, JsonElement>? Unknown { get; set; }
+
     // A gentle "time for a break?" after this many minutes of using the PC without a 5-minute pause; 0 turns it off.
     public int BreakReminderMinutes { get; set; } = 60;
 
@@ -286,6 +290,9 @@ public sealed class AppConfig
     void MoveMailIntoAccounts()
     {
         MailAccounts ??= [];
+        MailAccounts.RemoveAll(account => account is null); // "null" in a hand-edited list
+        MailAddress ??= "";
+        MailServer ??= "";
         if (MailAddress.Contains('@') && !MailAccounts.Any(account => account.Address.Equals(MailAddress, StringComparison.OrdinalIgnoreCase)))
             MailAccounts.Insert(0, new MailAccount { Label = "personal", Address = MailAddress, Password = MailPassword, Server = MailServer });
         MailAddress = MailPassword = MailServer = "";
@@ -328,6 +335,9 @@ public sealed class MailAccount
 
     [JsonIgnore]
     public bool Usable => Address.Contains('@') && Password.Length > 0;
+
+    // Mailbox settings from a newer version, kept as they are (see AppConfig.Unknown).
+    [JsonExtensionData] public Dictionary<string, JsonElement>? Unknown { get; set; }
 
     public MailAccount Copy() => (MailAccount)MemberwiseClone();
 }

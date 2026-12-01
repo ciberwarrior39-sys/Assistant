@@ -92,7 +92,14 @@ public sealed partial class SpeechToText : IDisposable
     // 90 seconds without a question: free the model's memory. It loads again (about a second) on the next one.
     void Unload()
     {
-        if (!gate.Wait(0)) return; // transcribing right now
+        try
+        {
+            if (!gate.Wait(0)) return; // transcribing right now
+        }
+        catch (ObjectDisposedException)
+        {
+            return; // the timer went off while this was being disposed: on a thread-pool thread, this would end the app
+        }
         try
         {
             factory?.Dispose();

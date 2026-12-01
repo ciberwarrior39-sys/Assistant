@@ -1,7 +1,10 @@
 namespace Assistant.Core.Setup;
 
-/// <summary>A local model the app offers: its Ollama name, download size, and short name ("2B").</summary>
-public sealed record LocalModelInfo(string Name, double DownloadGb, string Short);
+/// <summary>
+/// A local model the app offers: its Ollama name, download size, short name ("2B"), and the video memory it fits in
+/// completely (the download plus room for the conversation and the desktop; 0: made for the processor).
+/// </summary>
+public sealed record LocalModelInfo(string Name, double DownloadGb, string Short, double FitsVramGb);
 
 /// <summary>How long a model took for a typical answer on this PC (<see cref="OllamaRuntime.TimeAnswerAsync"/>).</summary>
 public sealed record ModelTiming(bool Answered, TimeSpan Time);
@@ -17,12 +20,44 @@ public static class ModelCatalog
     public const string Small = "qwen3.5:2b";
     public const string Big = "qwen3.5:4b";
 
+    // 27B is left out: on the 24 GB cards it needs, 35B (a mixture of experts, ~3B used per word) is faster and as good.
     public static readonly IReadOnlyList<LocalModelInfo> All =
     [
-        new(Tiny, 1.3, "0.8B"),
-        new(Small, 2.7, "2B"),
-        new(Big, 4.0, "4B"),
+        new(Tiny, 1.3, "0.8B", 0),
+        new(Small, 2.7, "2B", 3.5),
+        new(Big, 4.0, "4B", 5.5),
+        new("qwen3.5:9b", 6.6, "9B", 7.5),
+        new("qwen3.5:35b", 22.0, "35B", 23.5),
     ];
+
+    /// <summary>The biggest model that fits completely in this much video memory (0.8B on the processor otherwise).</summary>
+    public static LocalModelInfo Fitting(double vramGb) => All.Last(model => model.FitsVramGb <= vramGb);
+
+    /// <summary>
+    /// The next size up, worth timing on this PC: a few GB of it can run on the processor and the timing decides.
+    /// Null without a usable card, or when it's so much bigger that it would be a long download for nothing.
+    /// </summary>
+    public static LocalModelInfo? ToTry(double vramGb)
+    {
+        int next = Index(Fitting(vramGb)) + 1;
+        return vramGb >= All[1].FitsVramGb && next < All.Count && All[next].DownloadGb <= vramGb + 4 ? All[next] : null;
+    }
+
+    /// <summary>
+    /// Why (not) the model picked in the wizard, so nobody picks one that would make their PC crawl without knowing.
+    /// </summary>
+    public static string Advice(LocalModelInfo chosen, HardwarePlan plan)
+    {
+        if (Find(plan.Model) is not { } fits || chosen == fits) return "The best fit for this PC: see above.";
+        double vram = plan.Gpu?.VramGb ?? 0;
+        if (Index(chosen) < Index(fits)) return $"Smaller than this PC can run: a little quicker, but it understands less than {fits.Name}.";
+        if (chosen.Name == plan.TryModel)
+            return $"Doesn't fit completely in {vram:0} GB of video memory, so part of it would run on the processor and answers come slower. " +
+                   $"Better: pick {fits.Name} now, and try {chosen.Short} from the chat after setup. It's timed on this PC there and kept only if it's quick enough.";
+        string has = vram > 0 ? $"this PC's graphics card has {vram:0} GB" : "this PC has no graphics card that can run models";
+        return $"Too big for this PC: {chosen.Name} needs about {chosen.FitsVramGb:0} GB of video memory, and {has}. Most of it would run on " +
+               $"the processor, so answers could take many seconds and the PC (and games) could stutter while it thinks. Pick {fits.Name}.";
+    }
 
     /// <summary>
     /// The longest a typical answer may take for the bigger model to be kept. The follow-up step runs on every message

@@ -331,9 +331,11 @@ public sealed class ImapMailbox(Func<IReadOnlyList<MailAccountSettings>> setting
                 DiagnosticLog.Info($"Mail: the server refused the sign-in ({DiagnosticLog.WithoutPaths(ex.Message)})");
                 return (Found: (MailFound?)null, Why: "sign-in");
             }
-            catch (Exception ex) when (ex is IOException or SocketException or ProtocolException or CommandException or TaskCanceledException
-                                           or OperationCanceledException or ServiceNotConnectedException or ServiceNotAuthenticatedException
-                                           or TimeoutException)
+            // A timeout is "unreachable"; the user stopping it is not, and goes on up as a cancel.
+            catch (Exception ex) when (ex is IOException or SocketException or ProtocolException or CommandException
+                                           or ServiceNotConnectedException or ServiceNotAuthenticatedException
+                                           or TimeoutException or SslHandshakeException
+                                           || (ex is OperationCanceledException && !ct.IsCancellationRequested))
             {
                 DiagnosticLog.Info($"Mail couldn't be checked ({ex.GetType().Name})");
                 return (Found: (MailFound?)null, Why: "unreachable");

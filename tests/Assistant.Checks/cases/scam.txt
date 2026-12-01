@@ -29,6 +29,19 @@ signs 0 | The recipe is on https://www.appleton-farm.org/recipes if you want it.
 signs >=1 | Sign in at https://paypalsecure.com to see the invoice.
 signs >=1 | Your order: https://arnazon.com/track/8841
 
+# ---- Edge cases (more, and the known false alarms, in Hunt.cs) ----
+signs >=1 | Log in at https://paypa1-secure.com/login
+signs >=1 | https://amazon.co.uk.verify-login.top/
+signs 0 | Order at https://www.amazon.co.uk/dp/B0
+signs 0 | Docs: https://learn.microsoft.com/en-us/dotnet
+signs 0 | Market news: https://finance.yahoo.com/quote/AAPL
+signs 0 | Join our server on https://revolt.chat
+signs 0 | Ask at https://apple.stackexchange.com/questions/2
+signs 0 | The code is at https://github.com/microsoft/vscode
+signs >=1 | Your PayPal invoice: https://paypal.secure-login.com/
+signs >=1 | Your PayPal invoice: https://evil.com/paypal
+signs >=1 | Track your parcel: https://ups.com.evil.com/track
+
 # ---- Typed requests ----
 asks | is this a scam?
 asks | Is this a scam

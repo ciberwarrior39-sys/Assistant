@@ -4,6 +4,15 @@ The newest version is first. The app shows this in Settings > What's new, and ea
 Each version starts with a line "## <version> (<month> <year>)", and each change is one line starting with "- ".
 The first three lines of a version are the highlights shown after an update.
 
+## 0.9.1 (in progress)
+- **Send the details, names hidden:** after cloud chat answers a question that follows a private answer (calendar, mail, files), a "Send what I found, names hidden…" button shows exactly what would go: that answer, with every name, email address and phone number replaced by [name 1], [email 1]… Edit it or cancel; only after Send does it go, and the real names are put back into the answer on your computer.
+- **"Understood as":** when a follow-up is reworded before it's answered ("and tomorrow?"), the small line under the reply shows what it was understood as, so a wrong guess is easy to spot.
+- **Picks from the list in your words:** after a file search, the local model sees the numbered list with what each item is, so "the one with Proba in it" opens the right one.
+- **Bigger models for bigger graphics cards:** setup now lists qwen3.5 0.8B, 2B, 4B, 9B (6.6 GB) and 35B (22 GB) with their download sizes, recommends the biggest one that fits completely in the graphics card's memory, and says why. Picking a bigger one shows what it would cost (slow answers, a stuttering PC); the next size up can be timed from the chat after setup, as with 4B.
+- **Your own colors:** Settings > Chat bubble has a third theme, Custom: pick the background and the text color, and the lines, fields and grey text are mixed from them (buttons keep the character's color). It warns when the two are too close to read.
+- **No more lost changes in Settings:** closing it with changes that weren't saved (Cancel, ✕ or Esc) asks whether to save them first.
+- **Settings are never lost between versions:** settings the running version doesn't know (from a newer or older one, such as a second mailbox) are kept when it saves. Before, an older version starting on the same PC could drop them.
+
 ## 0.9.0 (November 2026)
 - **Follow-ups:** it keeps track of the last few exchanges, so "and tomorrow?" after a calendar question, "did he reply?" or "and on my work email?" are understood. When a message isn't recognised, the local model rewrites it into a complete request and the app tries again; this happens on your computer, and cloud chat still only ever gets your own words.
 - **A smarter local model, if it fits:** setup lists the models with their download sizes (0.8B 1.3 GB, 2B 2.7 GB, 4B 4.0 GB) and marks the one for this PC. On a graphics card with 4 to 7 GB, a card in the chat offers the smarter 4B: "Try it" downloads it and times it on your PC, then switches right away if it answers within 3 seconds (deleting the old model), or deletes the download again if not. "Later" asks again in a week, "No thanks" never.

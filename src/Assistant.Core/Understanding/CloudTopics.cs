@@ -36,13 +36,7 @@ public static class CloudTopics
     /// </summary>
     public static string Hint(IReadOnlyList<Turn> recent)
     {
-        var topics = new List<string>();
-        for (int i = recent.Count - 1; i >= 0 && topics.Count < MaxTopics; i--)
-        {
-            string route = recent[i].Route;
-            if (route.StartsWith("cloud", StringComparison.Ordinal) || route == "local") break; // the cloud saw that one
-            if (Topics.TryGetValue(Last(route), out string? topic) && !topics.Contains(topic)) topics.Add(topic);
-        }
+        List<string> topics = PrivateTurns(recent).Select(turn => Topics[Last(turn.Route)]).Distinct().Take(MaxTopics).ToList();
         if (topics.Count == 0) return "";
 
         return "\n\nTopic note: just before this message, the assistant on the user's PC answered them about "
@@ -50,6 +44,32 @@ public static class CloudTopics
                + ". That part stays on their PC: you weren't told what was asked or answered. If the new message follows on "
                + "from it, don't guess the details: say you can't see them, and ask the user to tell you what matters, or "
                + "suggest asking the assistant again on the PC (for example \"and tomorrow?\" after a calendar answer).";
+    }
+
+    /// <summary>The private answers since the cloud last answered, latest first (the ones <see cref="Hint"/> names).</summary>
+    public static List<Turn> PrivateTurns(IReadOnlyList<Turn> recent)
+    {
+        var found = new List<Turn>();
+        for (int i = recent.Count - 1; i >= 0 && found.Count < MaxTopics; i--)
+        {
+            string route = recent[i].Route;
+            if (route.StartsWith("cloud", StringComparison.Ordinal) || route == "local") break; // the cloud saw that one
+            if (Topics.ContainsKey(Last(route))) found.Add(recent[i]);
+        }
+        return found;
+    }
+
+    /// <summary>
+    /// Level 2: what those answers said, oldest first, with names, addresses and numbers hidden. Null when there were
+    /// none. Only sent after the user saw it on a card and pressed Send.
+    /// </summary>
+    public static Masked? Found(IReadOnlyList<Turn> recent)
+    {
+        List<Turn> turns = PrivateTurns(recent);
+        if (turns.Count == 0) return null;
+        turns.Reverse();
+        return Placeholders.Hide(string.Join("\n\n", turns.Select(turn => $"I asked: {turn.Asked}\nThe assistant answered: {turn.Full}"
+            + (turn.Files.Count > 0 ? "\nItems: " + string.Join(", ", turn.Files.Take(10).Select(file => file.FileName)) : ""))));
     }
 
     // "followup>calendar" → "calendar", "local>tool:search_files" → "search_files".

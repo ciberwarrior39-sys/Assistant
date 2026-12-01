@@ -216,7 +216,8 @@ public sealed class VoiceController : IDisposable
             Tell($"Ready. Hold {hotkey.Keys} while you talk, and let go when you're done.");
             mood.Set(Mood.Happy, TimeSpan.FromSeconds(2));
         }
-        catch (Exception ex) when (ex is HttpRequestException or IOException or TaskCanceledException)
+        catch (Exception ex) when (ex is HttpRequestException or IOException or OperationCanceledException
+                                       or UnauthorizedAccessException or InvalidOperationException or NotSupportedException)
         {
             DiagnosticLog.Error("Whisper model download failed", ex);
             Tell("The speech model couldn't be downloaded. Check the internet connection and press the keys again.");
@@ -225,6 +226,7 @@ public sealed class VoiceController : IDisposable
         finally
         {
             working = false;
+            if (mood.Current == Mood.Thinking) mood.Set(Mood.Idle); // something unexpected: not stuck thinking
         }
     }
 

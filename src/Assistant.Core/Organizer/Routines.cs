@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Assistant.Core.Actions;
+using Assistant.Core.Diagnostics;
 using Assistant.Core.Storage;
 
 namespace Assistant.Core.Organizer;
@@ -41,7 +42,7 @@ public sealed class RoutineStore(string file)
     {
         lock (gate)
         {
-            List<Routine> all = Load();
+            List<Routine> all = Load(forChange: true);
             bool passed = now.TimeOfDay >= new TimeSpan(routine.Hour, routine.Minute, 0);
             Routine added = routine with { LastRun = passed ? Day(now) : "" };
             all.Add(added);
@@ -55,7 +56,7 @@ public sealed class RoutineStore(string file)
     {
         lock (gate)
         {
-            List<Routine> all = Load();
+            List<Routine> all = Load(forChange: true);
             int index = int.TryParse(which.Trim().TrimStart('#'), out int number) ? number - 1
                 : all.FindIndex(routine => routine.Prompt.Contains(which.Trim(), StringComparison.OrdinalIgnoreCase) || routine.TimeText == which.Trim());
             if (index < 0 || index >= all.Count) return null;
@@ -88,13 +89,33 @@ public sealed class RoutineStore(string file)
 
     static string Day(DateTime now) => now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
-    List<Routine> Load()
+    // forChange: a file that's only locked for a moment throws instead of reading as empty, so the save after it
+    // can't replace the user's routines with only the new one.
+    List<Routine> Load(bool forChange = false)
     {
         try
         {
-            return File.Exists(file) ? JsonSerializer.Deserialize<List<Routine>>(File.ReadAllText(file)) ?? [] : [];
+            List<Routine> all = File.Exists(file) ? JsonSerializer.Deserialize<List<Routine>>(File.ReadAllText(file)) ?? [] : [];
+            // A routine written by hand without "Days" or "Prompt" (or a null entry) would break every check below.
+            return all.OfType<Routine>()
+                .Select(routine => routine with { Days = routine.Days ?? [], Prompt = routine.Prompt ?? "", LastRun = routine.LastRun ?? "" })
+                .ToList();
         }
-        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
+        catch (JsonException ex)
+        {
+            // Set aside, so the next save doesn't replace the user's routines with only the new one.
+            DiagnosticLog.Error("routines.json couldn't be read; set aside as routines.json.bad", ex);
+            try
+            {
+                File.Move(file, file + ".bad", overwrite: true);
+            }
+            catch (Exception moveError) when (moveError is IOException or UnauthorizedAccessException)
+            {
+                // Left in place; the next save replaces it.
+            }
+            return [];
+        }
+        catch (Exception ex) when (!forChange && ex is (IOException or UnauthorizedAccessException))
         {
             return [];
         }
@@ -114,6 +135,7 @@ public static partial class RoutineAnswers
     const string TimeBg = @"(?:в|във|от|към)\s+(?<h>\d{1,2})(?:[:.](?<m>\d{2}))?(?:\s*(?:часа|ч\.?))?";
     const string WeekdayEn = @"monday|tuesday|wednesday|thursday|friday|saturday|sunday";
     const string WeekdayBg = @"понеделник|вторник|сряда|четвъртък|петък|събота|неделя";
+    const string Unreachable = "I couldn't open your routines just now (routines.json is busy), so nothing changed. Try again in a moment.";
 
     static readonly Regex[] AddRules =
     [
@@ -130,8 +152,8 @@ public static partial class RoutineAnswers
 
     static readonly Regex[] RemoveRules =
     [
-        new(@"^(?:delete|remove|stop|cancel)\s+(?:the\s+|my\s+)?routine\s+(?:number\s+|#|about\s+|for\s+|at\s+)?(?<w>.+)$", Options),
-        new(@"^(?:изтрий|махни|спри|премахни)\s+рутина(?:та)?\s+(?:номер\s+|#|за\s+|в\s+)?(?<w>.+)$", Options),
+        new(@"^(?:delete|remove|stop|cancel)\s+(?:the\s+|my\s+)?routine\s+(?:number\s+|#|about\s+|for\s+|(?<at>at\s+))?(?<w>.+)$", Options),
+        new(@"^(?:изтрий|махни|спри|премахни)\s+рутина(?:та)?\s+(?:номер\s+|#|за\s+|(?<at>в\s+))?(?<w>.+)$", Options),
     ];
 
     /// <summary>The reply when the message is about routines, or null. A new routine is saved here.</summary>
@@ -151,7 +173,17 @@ public static partial class RoutineAnswers
         foreach (Regex rule in RemoveRules)
         {
             if (rule.Match(text) is not { Success: true } remove) continue;
-            Routine? gone = store.Remove(remove.Groups["w"].Value);
+            // "at 8" and "8:00" mean the routine at 08:00, not routine number 8.
+            string which = remove.Groups["w"].Value.Trim();
+            if (ClockTime().Match(which) is { Success: true } clock && (remove.Groups["at"].Success || clock.Groups["m"].Success))
+                which = $"{int.Parse(clock.Groups["h"].Value, CultureInfo.InvariantCulture):00}:{(clock.Groups["m"].Success ? clock.Groups["m"].Value : "00")}";
+            Routine? gone;
+            try { gone = store.Remove(which); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                DiagnosticLog.Error("Removing a routine failed", ex);
+                return Unreachable;
+            }
             return gone is null ? "I don't have a routine like that. \"My routines\" lists them." : $"Removed: {gone.DaysText} at {gone.TimeText}, \"{gone.Prompt}\".";
         }
 
@@ -159,7 +191,13 @@ public static partial class RoutineAnswers
         {
             if (rule.Match(text) is not { Success: true } add) continue;
             if (Parse(add) is not { } routine) return null;
-            Routine saved = store.Add(routine, now);
+            Routine saved;
+            try { saved = store.Add(routine, now); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                DiagnosticLog.Error("Adding a routine failed", ex);
+                return Unreachable;
+            }
             string first = saved.LastRun.Length > 0 ? "starting tomorrow" : "starting today";
             return $"OK: {saved.DaysText} at {saved.TimeText} I'll ask myself \"{saved.Prompt}\" and show you the answer ({first}). " +
                    "If the PC is off at that time, it runs when you're back the same day. \"My routines\" lists them.";
@@ -208,6 +246,9 @@ public static partial class RoutineAnswers
     // "tell me", "show me", "кажи ми" in front of the prompt say nothing: "what's on my calendar" is what gets asked.
     [GeneratedRegex(@"^(?:please\s+)?(?:tell\s+me|show\s+me|give\s+me|remind\s+me\s+(?:of|about)|ask(?:\s+yourself)?|кажи\s+ми|покажи\s+ми|припомни\s+ми)\s*[:,]?\s+", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Lead();
+
+    [GeneratedRegex(@"^(?<h>\d{1,2})(?:[:.](?<m>\d{2}))?$")]
+    private static partial Regex ClockTime();
 
     [GeneratedRegex(@"\s+")]
     private static partial Regex Spaces();

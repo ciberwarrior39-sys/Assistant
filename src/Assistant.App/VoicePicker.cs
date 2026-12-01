@@ -117,8 +117,9 @@ public sealed class VoicePicker : StackPanel
             chosen((box.SelectedItem as Choice)?.Setting ?? voice.Setting); // applies it now that it can speak
             Downloaded?.Invoke();
         }
-        catch (Exception ex) when (ex is HttpRequestException or IOException or TaskCanceledException
-                                       or InvalidDataException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is HttpRequestException or IOException or OperationCanceledException
+                                       or InvalidDataException or UnauthorizedAccessException
+                                       or InvalidOperationException or NotSupportedException)
         {
             DiagnosticLog.Error("Piper voice download failed", ex);
             status.Text = "The download didn't work. Check the internet connection and try again.";

@@ -54,6 +54,7 @@ public static class BackupEngine
     public const string OlderFolder = "Older versions";
     public static readonly TimeSpan KeepOlder = TimeSpan.FromDays(30);
     const string MarkerFile = "backup-id.txt";
+    const string NamesFile = "folder-names.json"; // which folder on the PC each folder in Current is a copy of
     const string StampFormat = "yyyy-MM-dd HH-mm-ss";
     const long SpareBytes = 200L << 20; // left free on the destination
     static readonly TimeSpan SameTime = TimeSpan.FromSeconds(2); // FAT and exFAT keep times to 2 seconds
@@ -161,16 +162,128 @@ public static class BackupEngine
         var labels = new List<(string, string)>();
         foreach (string folder in folders.Select(Path.TrimEndingDirectorySeparator).Distinct(StringComparer.OrdinalIgnoreCase))
         {
-            string name = Path.GetFileName(folder);
-            if (name.Length == 0) name = "Drive " + folder.TrimEnd(':', '\\'); // a whole drive: "D:\"
-            string label = name;
-            if (used.Contains(label)) label = $"{name} ({(Path.GetPathRoot(folder) ?? "").TrimEnd(':', '\\')})";
-            for (int n = 2; used.Contains(label); n++) label = $"{name} {n}";
+            string label = NewLabel(folder, used);
             used.Add(label);
             labels.Add((folder, label));
         }
         return labels;
     }
+
+    /// <summary>
+    /// The labels of this backup's folders, kept in folder-names.json next to it: each folder keeps the copy it was
+    /// backed up into when the list is reordered or another folder with the same name is added (otherwise C:\Projects
+    /// would be compared with D:\Projects's copy, and everything moved to Older versions and copied again). A backup made
+    /// before that file existed gets the labels it was made with; a new folder gets a name no copy in Current has yet.
+    /// </summary>
+    public static IReadOnlyList<(string Folder, string Label)> Labels(IEnumerable<string> folders, string pcFolder)
+    {
+        string file = Path.Combine(pcFolder, NamesFile);
+        List<string> list = folders.Select(Path.TrimEndingDirectorySeparator).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var names = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        bool readable = true, changed = false;
+        try
+        {
+            if (File.Exists(file))
+            {
+                foreach ((string folder, string label) in JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(file)) ?? [])
+                {
+                    if (folder is { Length: > 0 } && label is not null) names[Path.TrimEndingDirectorySeparator(folder)] = label;
+                }
+            }
+            else
+            {
+                changed = true;
+            }
+        }
+        catch (JsonException ex)
+        {
+            DiagnosticLog.Error("The backup's folder-names.json is damaged; using the labels the folders had before it", ex);
+            names.Clear();
+            changed = true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            names.Clear();
+            readable = false; // not saved over: it may well be fine next time
+        }
+        // No saved names yet: the labels this list had before they were saved, which the copies in Current were made with.
+        if (names.Count == 0)
+        {
+            foreach ((string folder, string label) in Labels(list)) names[folder] = label;
+            changed = true;
+        }
+
+        // Folders already in Current that no saved name accounts for (a folder taken off the list before names were kept).
+        var taken = new HashSet<string>(names.Values, StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            string current = Path.Combine(pcFolder, CurrentFolder);
+            if (Directory.Exists(current))
+            {
+                foreach (string existing in Directory.EnumerateDirectories(current)) taken.Add(Path.GetFileName(existing));
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Only to keep clear of them.
+        }
+
+        var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var labels = new List<(string, string)>();
+        foreach (string folder in list)
+        {
+            if (!names.TryGetValue(folder, out string? label) || !IsLabel(label) || used.Contains(label))
+            {
+                label = NewLabel(folder, new HashSet<string>(taken.Concat(used), StringComparer.OrdinalIgnoreCase));
+                names[folder] = label;
+                taken.Add(label);
+                changed = true;
+            }
+            used.Add(label);
+            labels.Add((folder, label));
+        }
+
+        // Folders taken off the list keep their names, so they find their copy again if they come back.
+        if (changed && readable)
+        {
+            try
+            {
+                Directory.CreateDirectory(pcFolder);
+                Assistant.Core.Storage.SafeFile.WriteAllText(file, JsonSerializer.Serialize(names, new JsonSerializerOptions { WriteIndented = true }));
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                DiagnosticLog.Error("Couldn't save the backup's folder names", ex);
+            }
+        }
+        return labels;
+    }
+
+    // "Projects", then "Projects (D)", then "Projects 2"…; a network folder's part has no "\" in it ("Projects (server share)").
+    static string NewLabel(string folder, HashSet<string> used)
+    {
+        string name = Path.GetFileName(folder);
+        if (name.Length == 0) name = "Drive " + Plain(folder.TrimEnd(':', '\\')); // a whole drive: "D:\"
+        name = Plain(name);
+        string label = name;
+        if (used.Contains(label)) label = $"{name} ({Plain((Path.GetPathRoot(folder) ?? "").TrimEnd(':', '\\'))})";
+        for (int n = 2; used.Contains(label); n++) label = $"{name} {n}";
+        return label;
+    }
+
+    // Usable as one folder's name: "\", ":" and the like become spaces. A name that already is one stays exactly as it is
+    // (the labels of backups made before must not change).
+    static string Plain(string text)
+    {
+        char[] invalid = Path.GetInvalidFileNameChars();
+        if (text.IndexOfAny(invalid) < 0) return text;
+        string spaced = new(text.Select(c => invalid.Contains(c) ? ' ' : c).ToArray());
+        string plain = string.Join(' ', spaced.Split(' ', StringSplitOptions.RemoveEmptyEntries)).TrimEnd('.');
+        return plain.Length > 0 ? plain : "Folder";
+    }
+
+    static bool IsLabel(string label) =>
+        label.Trim().Length > 0 && label != "." && label != ".." && label.IndexOfAny(Path.GetInvalidFileNameChars()) < 0;
 
     /// <summary>Backs the folders up to the destination. Never throws for a file or folder that can't be read.</summary>
     public static BackupOutcome Run(IReadOnlyList<string> folders, string destination, string id, DateTime now, CancellationToken ct)
@@ -196,7 +309,7 @@ public static class BackupEngine
         var keep = new HashSet<string>(StringComparer.OrdinalIgnoreCase); // backup files whose original still exists (or can't be checked)
         var unreadable = new List<string>();                              // backup folders whose original couldn't be read
         var missing = new List<string>();
-        var labels = Labels(folders);
+        var labels = Labels(folders, pc);
         int cloudOnly = 0;
         foreach ((string folder, string label) in labels)
         {
@@ -270,7 +383,9 @@ public static class BackupEngine
             foreach ((_, string label) in labels)
             {
                 string into = Path.Combine(current, label);
-                if (!Directory.Exists(into) || unreadable.Any(folder => into.StartsWith(folder, StringComparison.OrdinalIgnoreCase))) continue;
+                // The folder itself or one above it: a missing "Doc" must not hold back "Documents".
+                if (!Directory.Exists(into) || unreadable.Any(folder => into.Equals(folder, StringComparison.OrdinalIgnoreCase)
+                                                                        || into.StartsWith(folder + "\\", StringComparison.OrdinalIgnoreCase))) continue;
                 foreach (string file in Directory.EnumerateFiles(into, "*", new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true }).ToList())
                 {
                     if (keep.Contains(file) || unreadable.Any(folder => file.StartsWith(folder + "\\", StringComparison.OrdinalIgnoreCase))) continue;
@@ -316,7 +431,10 @@ public static class BackupEngine
     static IEnumerable<(FileInfo File, string Relative)> Files(string folder, string destination, List<string> unreadable, string into, ref int cloudOnly)
     {
         var found = new List<(FileInfo, string)>();
-        string skipInside = Path.TrimEndingDirectorySeparator(Path.GetFullPath(destination)) + "\\";
+        string skipPath = Path.TrimEndingDirectorySeparator(Path.GetFullPath(destination));
+        // A whole drive as the destination ("E:\" keeps its "\"): the backup itself is its Assistant Backup folder.
+        if (Path.EndsInDirectorySeparator(skipPath)) skipPath = Path.Combine(skipPath, FolderName);
+        string skipInside = skipPath + "\\";
         var pending = new Stack<DirectoryInfo>();
         pending.Push(new DirectoryInfo(folder));
         while (pending.Count > 0)

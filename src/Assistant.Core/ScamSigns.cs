@@ -147,20 +147,26 @@ public static partial class ScamSigns
     static IEnumerable<string> LinkSigns(string host, string link)
     {
         string site = Site(host);
-        string[] parts = host.Split('.', '-');
+        // The site's own name ("secure-login" in paypal.secure-login.com), and what comes in front of it ("paypal"):
+        // anyone can put any word there, but a word there is also often just the site's own business (finance.yahoo.com).
+        string[] own = site.Split('.')[0].Split('-');
+        string front = host.Length > site.Length ? host[..(host.Length - site.Length - 1)] : "";
+        string[] frontParts = front.Length > 0 ? front.Split('.', '-') : [];
+        string[] pathParts = PathWords(link);
 
         foreach ((string name, string[] words, string[] sites) in Brands)
         {
             if (sites.Contains(site, StringComparer.OrdinalIgnoreCase)) continue; // the brand's own site
-            if (parts.Any(part => words.Any(word => Names(part, word))))
+            if (own.Any(part => words.Any(word => Names(part, word)))
+                || frontParts.Any(part => words.Any(word => !OwnNameOnly(word) && Names(part, word)))
+                || sites.Any(brandSite => ("." + front + ".").Contains("." + brandSite + ".", StringComparison.Ordinal)) // paypal.com.evil.xyz
+                || (!PagesAboutOthers.Contains(site) && pathParts.Any(part => words.Any(word => !OwnNameOnly(word) && Names(part, word)))))
             {
                 yield return $"A link has \"{name}\" in it but goes to {host}, which isn't {name}'s own site.";
                 break;
             }
-            // "steamcommunlty", "paypa1", "arnazon": a letter or two off a brand's name.
-            if (parts.Any(part => words.Any(word => word.Length >= 6 && part != word
-                    && (LookAlike(part) == word
-                        || (Math.Abs(part.Length - word.Length) <= 2 && Distance(part, word) <= (word.Length >= 10 ? 2 : 1))))))
+            // "steamcommunlty", "paypa1", "arnazon": a letter or two off a brand's name, in the site's own name only.
+            if (own.Any(part => words.Any(word => LooksLike(part, word))))
             {
                 yield return $"A link ({host}) is spelled almost like {name}'s address, but isn't it.";
                 break;
@@ -190,6 +196,43 @@ public static partial class ScamSigns
         if (word.Length <= 4 || !part.StartsWith(word, StringComparison.Ordinal)) return false;
         string rest = part[word.Length..];
         return rest.All(char.IsDigit) || ScamTails.Any(tail => rest.StartsWith(tail, StringComparison.Ordinal));
+    }
+
+    // Short brand words ("dhl", "ups", "meta") and everyday ones ("apple", "steam") are often just a word in front of
+    // another site's name (meta.stackexchange.com, apple.stackexchange.com) or in a link's path: they count only as the
+    // site's own name ("dhl-paket.top", "meta-login.top"), or in a brand's address put in front ("ups.com.evil.xyz").
+    static readonly HashSet<string> EverydayWords = new(StringComparer.Ordinal) { "apple", "steam", "speedy", "outlook" };
+
+    static bool OwnNameOnly(string word) => word.Length <= 4 || EverydayWords.Contains(word);
+
+    // Sites with a page for everyone, where a brand's name in the path is just whose page it is (github.com/microsoft).
+    static readonly HashSet<string> PagesAboutOthers = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "github.com", "gitlab.com", "wikipedia.org", "youtube.com", "twitter.com", "x.com", "linkedin.com", "reddit.com",
+        "medium.com", "facebook.com", "instagram.com", "tiktok.com", "stackoverflow.com",
+    };
+
+    // A letter or two off a brand's name: "steamcommunlty", "paypa1", "arnazon", "paypall". A dropped letter often makes
+    // an everyday word instead ("revolt" for Revolut, "cloud" for iCloud), so that counts only for long names.
+    static bool LooksLike(string part, string word) =>
+        word.Length >= 6 && part != word
+        && (LookAlike(part) == word
+            || ((part.Length >= word.Length || word.Length >= 10)
+                && Math.Abs(part.Length - word.Length) <= 2 && Distance(part, word) <= (word.Length >= 10 ? 2 : 1)));
+
+    // The words in a link's path: "evil.com/paypal-login/index.php" → "paypallogin", "index".
+    static string[] PathWords(string link)
+    {
+        string rest = Scheme().Replace(link, "");
+        int start = Authority(link).Length;
+        if (start >= rest.Length || rest[start] != '/') return [];
+        int end = rest.IndexOfAny(['?', '#'], start);
+        return (end >= 0 ? rest[start..end] : rest[start..])
+            .Split('/', StringSplitOptions.RemoveEmptyEntries)
+            .Select(segment => segment.IndexOf('.') is var dot and > 0 ? segment[..dot] : segment)
+            .Select(segment => segment.Replace("-", "").Replace("_", ""))
+            .Where(segment => segment.Length > 0)
+            .ToArray();
     }
 
     // Letters that pass for others at a glance: "rn" for "m", "vv" for "w", 0 for o, 1 for l.
@@ -300,8 +343,9 @@ public static partial class ScamSigns
     private static partial Regex EasyMoney();
 
     // Links: with a scheme or www., or a bare address with a common ending ("dhl-paket.top/abc"). Bare ".zip" and
-    // ".mov" are left out: those are far more often file names than addresses.
-    [GeneratedRegex(@"(?:https?://|www\.)[^\s<>""')\]]+|\b[a-z0-9][a-z0-9.-]*\.(?:com|net|org|info|bg|eu|top|xyz|click|icu|cam|sbs|rest|gq|tk|ml|cf|ga|cfd|buzz|monster|lol|quest|shop|online|site|live|link|co|io|me|app|ly|gd|at|id|to|vip|work|cyou|bond)\b(?:/[^\s<>""')\]]*)?")]
+    // ".mov" are left out: those are far more often file names than addresses. A host name is at most 253 characters:
+    // the bound keeps a long run like "a.a.a.a…" from taking seconds (every start tried the whole rest).
+    [GeneratedRegex(@"(?:https?://|www\.)[^\s<>""')\]]+|\b[a-z0-9][a-z0-9.-]{0,252}\.(?:com|net|org|info|bg|eu|top|xyz|click|icu|cam|sbs|rest|gq|tk|ml|cf|ga|cfd|buzz|monster|lol|quest|shop|online|site|live|link|co|io|me|app|ly|gd|at|id|to|vip|work|cyou|bond)\b(?:/[^\s<>""')\]]*)?")]
     private static partial Regex Link();
 
     [GeneratedRegex(@"^https?://", RegexOptions.IgnoreCase)]

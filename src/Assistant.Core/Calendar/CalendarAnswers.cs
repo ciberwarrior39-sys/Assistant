@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 using Assistant.Core.Actions;
@@ -95,10 +96,11 @@ public static partial class CalendarAnswers
         int weekday = Array.IndexOf(WeekdayNames, name) % 7;
         if (weekday < 0) return new CalendarAsk(today, today.AddDays(1), "today");
         int ahead = (weekday - (int)today.DayOfWeek + 7) % 7;
-        if (ahead == 0) ahead = 7; // "on Monday", asked on a Monday: the coming one (today is "today")
-        if (word.StartsWith("last ", StringComparison.Ordinal)) ahead -= 7; // "last Friday": the one before today
+        if (word.StartsWith("last ", StringComparison.Ordinal)) ahead -= 7; // "last Friday": the one before today (on a Friday: a week ago)
+        else if (ahead == 0) ahead = 7; // "on Monday", asked on a Monday: the coming one (today is "today")
         DateTime date = today.AddDays(ahead);
-        return new CalendarAsk(date, date.AddDays(1), $"{date:dddd, d MMMM}");
+        // The answers are English, so day and month names are too, whatever the computer's language.
+        return new CalendarAsk(date, date.AddDays(1), date.ToString("dddd, d MMMM", CultureInfo.InvariantCulture));
     }
 
     // Sunday first, like DayOfWeek; English then Bulgarian.
@@ -153,7 +155,7 @@ public static partial class CalendarAnswers
             DateTime day = item.Start < ask.From ? ask.From.Date : item.Start.Date;
             if (severalDays && day != shown)
             {
-                text.Append($"\n{day:dddd, d MMMM}");
+                text.Append('\n').Append(day.ToString("dddd, d MMMM", CultureInfo.InvariantCulture));
                 shown = day;
             }
             string time = item.AllDay || item.Start < ask.From ? "all day" : item.End > item.Start ? $"{item.Start:HH:mm}–{item.End:HH:mm}" : $"{item.Start:HH:mm}";
@@ -166,7 +168,7 @@ public static partial class CalendarAnswers
     static string When(DateTime start, DateTime now) =>
         start.Date == now.Date ? $"today at {start:HH:mm}"
         : start.Date == now.Date.AddDays(1) ? $"tomorrow at {start:HH:mm}"
-        : $"{start:dddd, d MMMM} at {start:HH:mm}";
+        : string.Create(CultureInfo.InvariantCulture, $"{start:dddd, d MMMM} at {start:HH:mm}");
 
     [GeneratedRegex(@"\s+")]
     private static partial Regex Spaces();

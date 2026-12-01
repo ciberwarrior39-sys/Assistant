@@ -63,13 +63,25 @@ public sealed class ModelSwitcher(AppConfig config, Action saveConfig, OllamaPro
         }
         catch (OperationCanceledException)
         {
+            if (downloaded && config.Model != bigger) await DropDownloadAsync(http, url, bigger);
             card.Finish($"Stopped. Still on {old}.");
         }
         catch (Exception ex) when (ex is HttpRequestException or IOException or InvalidOperationException or JsonException)
         {
             DiagnosticLog.Error("Trying the bigger model failed", ex);
+            if (downloaded && config.Model != bigger) await DropDownloadAsync(http, url, bigger);
             card.Finish($"That didn't work ({ex.Message}). Still on {old}, nothing changed. Is the internet on? " +
                         "The offer comes back next time the assistant starts.");
+        }
+    }
+
+    // Stopped or failed after the download finished: delete it again (not cancellable), or it stays behind as GBs on disk.
+    static async Task DropDownloadAsync(HttpClient http, Uri url, string bigger)
+    {
+        try { await OllamaRuntime.DeleteAsync(http, url, bigger, CancellationToken.None); }
+        catch (Exception ex)
+        {
+            DiagnosticLog.Error("Deleting the downloaded model failed", ex);
         }
     }
 
@@ -84,7 +96,8 @@ public sealed class ModelSwitcher(AppConfig config, Action saveConfig, OllamaPro
             await OllamaRuntime.DeleteAsync(http, url, old, ct);
             return $" {old} was deleted ({oldInfo.DownloadGb:0.0} GB freed).";
         }
-        catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException)
+        // Stopped here too: the switch is already done, so the card must say so, not "Still on …".
+        catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException or OperationCanceledException)
         {
             DiagnosticLog.Error("Deleting the old model failed", ex);
             return $" {old} couldn't be deleted this time; it isn't used anymore.";

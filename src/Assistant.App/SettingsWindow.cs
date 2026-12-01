@@ -13,9 +13,9 @@ namespace Assistant.App;
 
 /// <summary>What the Settings window needs from the rest of the app.</summary>
 public sealed record SettingsHost(
-    AppConfig Config,
+    AppConfig Config,                  // the app's shared config: Settings edits a copy and puts its changes in on Save
     string ConfigPath,
-    Action<AppConfig> ApplyLive,       // colors, size, bubble theme, features, voice: shown right away
+    Action<AppConfig> ApplyLive,       // colors, size, bubble theme, features, voice: shown right away (the copy, or Config again)
     Action<Mood> PreviewMood,          // let the character show a mood for a moment
     Action<bool> PreviewBubble,        // show or hide the bubble next to the character, without focus
     Action<string> TestVoice,          // say a sample sentence with the current voice settings
@@ -37,6 +37,9 @@ public sealed record SettingsHost(
 /// <summary>
 /// Settings, saved to config.json. Most changes show up immediately on the character and the bubble;
 /// Cancel puts everything back. Voice on/off, the push-to-talk keys and cloud keys apply after a restart.
+/// The window edits a copy of the config, never the app's shared one: what the chat or the app saves while it's open
+/// (a shortcut made in the chat, a backup folder, the model) doesn't take unsaved settings with it, and Save puts in
+/// only what was changed here (SettingsChanges), so those stay too.
 /// </summary>
 public sealed class SettingsWindow : Window
 {
@@ -58,8 +61,8 @@ public sealed class SettingsWindow : Window
     };
 
     readonly SettingsHost host;
-    readonly AppConfig original;  // what to go back to on Cancel
-    readonly AppConfig edited;    // the shared config, changed live
+    readonly AppConfig original;  // the settings when the window opened, to tell what was changed here
+    readonly AppConfig edited;    // the copy the pages change; previewed with ApplyLive, put into the shared config on Save
     /// <summary>The name of the What's new page, for opening Settings there.</summary>
     public const string WhatsNewPage = "What's new";
     public const string BackupsPage = "Backups";
@@ -90,8 +93,8 @@ public sealed class SettingsWindow : Window
     public SettingsWindow(SettingsHost host)
     {
         this.host = host;
-        edited = host.Config;
-        original = edited.Copy();
+        original = host.Config.Copy();
+        edited = host.Config.Copy();
 
         Title = "Assistant settings";
         Icon = Shell.WindowIcon;
@@ -146,12 +149,22 @@ public sealed class SettingsWindow : Window
         root.Children.Add(tabs);
         Content = root;
 
+        // Closing with changes that weren't saved (Cancel, ✕, Esc): ask, instead of dropping them silently.
+        Closing += (_, e) =>
+        {
+            if (saved || SettingsChanges.Apply(original.Copy(), original, edited).Count == 0) return;
+            MessageBoxResult answer = MessageBox.Show(this, "You changed some settings. Save them before closing?", "Assistant",
+                                                      MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
+            if (answer == MessageBoxResult.No) return;
+            e.Cancel = true;
+            if (answer == MessageBoxResult.Yes) Dispatcher.BeginInvoke(new Action(Save)); // Save closes the window; it can't from inside Closing
+        };
+
         Closed += (_, _) =>
         {
             host.PreviewBubble(false);
             if (saved) return;
-            edited.CopyFrom(original); // Cancel or ✕: back to how it was
-            host.ApplyLive(edited);
+            host.ApplyLive(host.Config); // Cancel or ✕: the copy is dropped, and the preview shows the real settings again
         };
     }
 
@@ -562,6 +575,35 @@ public sealed class SettingsWindow : Window
         return row;
     }
 
+    // A color with a swatch (opens the color picker) and its #RRGGBB, like the mood colors.
+    UIElement PickColor(string label, Func<string> get, Action<string> set)
+    {
+        var swatch = new Button { Width = 34, Height = 24, Background = Fill(get()), ToolTip = "Pick a color", Margin = new Thickness(0, 0, 8, 0),
+                                  Style = (Style)FindResource("Swatch") };
+        var text = new TextBox { Width = 90, Text = get(), VerticalContentAlignment = VerticalAlignment.Center };
+        swatch.Click += (_, _) =>
+        {
+            using var dialog = new System.Windows.Forms.ColorDialog { FullOpen = true, Color = System.Drawing.ColorTranslator.FromHtml(get()) };
+            if (dialog.ShowDialog() != System.Windows.Forms.DialogResult.OK) return;
+            text.Text = $"#{dialog.Color.R:X2}{dialog.Color.G:X2}{dialog.Color.B:X2}"; // TextChanged below does the rest
+        };
+        text.TextChanged += (_, _) =>
+        {
+            string typed = text.Text.Trim().ToUpperInvariant();
+            if (!typed.StartsWith('#')) typed = "#" + typed;
+            bool valid = Appearance.IsColor(typed);
+            text.SetResourceReference(ForegroundProperty, valid ? "Ink" : "Bad");
+            if (!valid || typed == get()) return;
+            swatch.Background = Fill(typed);
+            set(typed);
+        };
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 3, 0, 3) };
+        row.Children.Add(new TextBlock { Text = label, Width = 100, VerticalAlignment = VerticalAlignment.Center });
+        row.Children.Add(swatch);
+        row.Children.Add(text);
+        return row;
+    }
+
     void SetColor(string mood, string hex)
     {
         edited.Appearance.MoodColors[mood] = hex;
@@ -582,10 +624,28 @@ public sealed class SettingsWindow : Window
         panel.Children.Add(Hint("For the chat bubble, the menus and these settings."));
         var light = new RadioButton { Content = "Light", GroupName = "theme", IsChecked = edited.Appearance.BubbleTheme == "light", Margin = new Thickness(0, 2, 0, 2) };
         var dark = new RadioButton { Content = "Dark", GroupName = "theme", IsChecked = edited.Appearance.BubbleTheme == "dark", Margin = new Thickness(0, 2, 0, 2) };
+        var custom = new RadioButton { Content = "Custom: your own colors", GroupName = "theme", IsChecked = edited.Appearance.BubbleTheme == "custom", Margin = new Thickness(0, 2, 0, 2) };
         light.Checked += (_, _) => { edited.Appearance.BubbleTheme = "light"; Changed(); };
         dark.Checked += (_, _) => { edited.Appearance.BubbleTheme = "dark"; Changed(); };
         panel.Children.Add(light);
         panel.Children.Add(dark);
+        panel.Children.Add(custom);
+
+        // The custom theme's two colors; lines, fields and grey text are mixed from them, buttons take the character's color.
+        var readable = Hint("");
+        readable.SetResourceReference(TextBlock.ForegroundProperty, "Warn");
+        void CheckReadable() => readable.Text = Theme.Contrast(edited.Appearance.CustomBackground, edited.Appearance.CustomText) < 4.5
+            ? "The text and the background are too close to read easily: make one lighter or darker." : "";
+        var customColors = new StackPanel { Margin = new Thickness(24, 0, 0, 0) };
+        customColors.Children.Add(PickColor("Background", () => edited.Appearance.CustomBackground, hex => { edited.Appearance.CustomBackground = hex; CheckReadable(); Changed(); }));
+        customColors.Children.Add(PickColor("Text", () => edited.Appearance.CustomText, hex => { edited.Appearance.CustomText = hex; CheckReadable(); Changed(); }));
+        customColors.Children.Add(readable);
+        void ShowCustom() => customColors.Visibility = custom.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        custom.Checked += (_, _) => { edited.Appearance.BubbleTheme = "custom"; ShowCustom(); Changed(); };
+        custom.Unchecked += (_, _) => ShowCustom();
+        ShowCustom();
+        CheckReadable();
+        panel.Children.Add(customColors);
 
         panel.Children.Add(Heading("Text size"));
         var value = new TextBlock { Width = 30, VerticalAlignment = VerticalAlignment.Center, Text = edited.Appearance.BubbleTextSize.ToString() };
@@ -1072,12 +1132,16 @@ public sealed class SettingsWindow : Window
         var destination = new TextBlock { TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
         void Refresh()
         {
-            status.Text = host.Backups.StatusText();
+            // A new place chosen here isn't in use before Save (or Back up now).
+            status.Text = edited.BackupDestination != host.Config.BackupDestination
+                ? "Backups go here once you press Save or Back up now."
+                : host.Backups.StatusText();
             destination.Text = edited.BackupDestination.Length > 0
                 ? Path.Combine(edited.BackupDestination, Assistant.Core.Backup.BackupEngine.FolderName)
                 : "Not chosen yet";
             string? same = edited.BackupDestination.Length > 0
-                ? Assistant.Core.Backup.BackupEngine.SameDriveWarning(host.Backups.Folders, edited.BackupDestination)
+                ? Assistant.Core.Backup.BackupEngine.SameDriveWarning(
+                    edited.BackupFolders.Count > 0 ? edited.BackupFolders : Assistant.Core.Backup.BackupEngine.DefaultFolders(), edited.BackupDestination)
                 : null;
             warning.Text = same ?? "";
             warning.Visibility = same is null ? Visibility.Collapsed : Visibility.Visible;
@@ -1093,7 +1157,9 @@ public sealed class SettingsWindow : Window
         panel.Children.Add(warning);
         void Use(string path)
         {
-            host.Backups.SetDestination(path, save: false); // the shared config: Save writes it, Cancel undoes it
+            // On the copy, like every setting here: Save puts it in (with Backups.SetDestination), Cancel drops it.
+            edited.BackupDestination = path;
+            if (edited.BackupFolders.Count == 0) edited.BackupFolders = [.. Assistant.Core.Backup.BackupEngine.DefaultFolders()];
             Changed();
             ShowBackupFolders();
             Refresh();
@@ -1163,9 +1229,14 @@ public sealed class SettingsWindow : Window
         var stop = new Button { Content = "Stop", Style = (Style)FindResource("Ghost"), Margin = new Thickness(0, 10, 0, 0) };
         now.Click += async (_, _) =>
         {
-            if (!host.Backups.IsSetUp)
+            if (edited.BackupDestination.Length == 0)
             {
                 status.Text = "Choose where the copies go first.";
+                return;
+            }
+            if (!KeepBackupChoices())
+            {
+                status.Text = "Couldn't save where the copies go (config.json may be open in another program). Try again in a moment.";
                 return;
             }
             now.IsEnabled = false;
@@ -1192,6 +1263,32 @@ public sealed class SettingsWindow : Window
                                 "\"when was my last backup?\", \"also back up D:\\Projects\"."));
         Refresh();
         return panel;
+    }
+
+    // Back up now goes where this page shows: a new place or changed folders are put into the shared config and saved
+    // first (Cancel doesn't take them back then, as the backup is already there). False when config.json couldn't be written.
+    bool KeepBackupChoices()
+    {
+        string[] backup = [nameof(AppConfig.BackupDestination), nameof(AppConfig.BackupFolders), nameof(AppConfig.BackupAuto)];
+        AppConfig live = host.Config;
+        AppConfig kept = live.Copy();
+        if (SettingsChanges.Apply(live, original, edited, backup).Count == 0) return true;
+        host.Backups.SetDestination(live.BackupDestination, save: false); // its id, and the day backups were set up
+        if (!live.Save(host.ConfigPath))
+        {
+            live.CopyFrom(kept);
+            return false;
+        }
+        // The same now on both sides, so Save doesn't put them in again.
+        foreach (AppConfig config in new[] { original, edited })
+        {
+            config.BackupDestination = live.BackupDestination;
+            config.BackupId = live.BackupId;
+            config.BackupFolders = [.. live.BackupFolders];
+            config.BackupAuto = live.BackupAuto;
+        }
+        ShowBackupFolders();
+        return true;
     }
 
     void ShowBackupFolders()
@@ -1370,12 +1467,7 @@ public sealed class SettingsWindow : Window
         install.Click += (_, _) =>
         {
             // Keep the settings changes; the restart that installs the update applies them all.
-            if (!edited.Save(host.ConfigPath))
-            {
-                MessageBox.Show(this, "Couldn't save the settings (config.json may be open in another program). Try again in a moment.", "Assistant");
-                return;
-            }
-            saved = true;
+            if (!Commit()) return;
             Close();
             host.RestartToUpdate();
         };
@@ -1459,12 +1551,17 @@ public sealed class SettingsWindow : Window
         }
 
         timer.Tick += async (_, _) => await RefreshAsync();
+        bool closed = false; // closed before the first sample came back: the timer must not start (it would keep the window alive)
         Loaded += async (_, _) =>
         {
             await RefreshAsync();
-            timer.Start();
+            if (!closed) timer.Start();
         };
-        Closed += (_, _) => timer.Stop();
+        Closed += (_, _) =>
+        {
+            closed = true;
+            timer.Stop();
+        };
         return table;
     }
 
@@ -1492,19 +1589,34 @@ public sealed class SettingsWindow : Window
 
     void Save()
     {
-        edited.Shortcuts.RemoveAll(shortcut => shortcut.Keys.Length == 0 && shortcut.Command.Length == 0); // rows left empty
-        if (!edited.Save(host.ConfigPath))
-        {
-            MessageBox.Show(this, "Couldn't save the settings (config.json may be open in another program). Try again in a moment.", "Assistant");
-            return;
-        }
-        saved = true;
+        if (!Commit()) return;
 
         bool restart = restartNote.Visibility == Visibility.Visible
             && MessageBox.Show(this, "Some changes apply after a restart. Restart the assistant now?", "Assistant",
                                MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes;
         Close();
         if (restart) host.Restart();
+    }
+
+    // What was changed here goes into the app's shared config, which is saved and shown. Settings changed elsewhere while
+    // the window was open keep their new values. False (and a message) when config.json couldn't be written.
+    bool Commit()
+    {
+        edited.Shortcuts.RemoveAll(shortcut => shortcut.Keys.Length == 0 && shortcut.Command.Length == 0); // rows left empty
+        AppConfig live = host.Config;
+        AppConfig kept = live.Copy(); // to put back if it can't be saved
+        IReadOnlyList<string> applied = SettingsChanges.Apply(live, original, edited);
+        if (applied.Contains(nameof(AppConfig.BackupDestination)) && live.BackupDestination.Length > 0)
+            host.Backups.SetDestination(live.BackupDestination, save: false); // its id, and the day backups were set up
+        if (!live.Save(host.ConfigPath))
+        {
+            live.CopyFrom(kept);
+            MessageBox.Show(this, "Couldn't save the settings (config.json may be open in another program). Try again in a moment.", "Assistant");
+            return false;
+        }
+        saved = true;
+        host.ApplyLive(live);
+        return true;
     }
 
     // ---- Small builders --------------------------------------------------------------------------
