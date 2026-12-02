@@ -30,7 +30,10 @@ public sealed partial class WindowsActions(
     Action<bool> showAssistant,
     Func<IntPtr> ownWindow,
     Backups backups,
-    IFileSearch files) : IActionRunner
+    IFileSearch files,
+    FileChangeLog changeLog,
+    Func<bool> askBeforeFileChanges,
+    string dataFolder) : IActionRunner
 {
     const int VolumeStep = 10;
 
@@ -81,6 +84,13 @@ public sealed partial class WindowsActions(
                 BackupIntent backup => backups.Handle(backup),
                 CopyRequest copy => await CopyAsync(copy, ct),
                 CopyFile file => await CopyIntoAsync(file.Source, file.Folder),
+                MoveRequest move => await MoveAsync(move, ct),
+                RenameRequest rename => await RenameAsync(rename, ct),
+                NewItemRequest item => await NewItemAsync(item, ct),
+                LinkRequest shortcut => await ShortcutAsync(shortcut, ct),
+                ZipRequest zip => await ZipAsync(zip, ct),
+                FileChange change => await ChangeAsync(change),
+                UndoFileChange undo => await UndoAsync(undo),
                 OpenFoundFile found => OpenFound(found),
                 CloseApp app => await CheckUp.CloseAsync(app, ct),
                 StartupApp startup => CheckUp.SetStartup(startup),
@@ -111,6 +121,8 @@ public sealed partial class WindowsActions(
     ActionReply? Open(OpenTarget target)
     {
         string name = target.Name;
+        if (FilePlaces.IsLatestDownload(name)) // a program asks "Run it?" first, like any file opened by words
+            return NewestDownload() is { } newest ? OpenFound(new OpenFoundFile(newest, Reveal: false)) : new ActionReply("There are no files in your Downloads folder.");
         switch (target.Kind)
         {
             case OpenKind.Folder:
@@ -241,7 +253,7 @@ public sealed partial class WindowsActions(
     // Words that only describe the request, not the file.
     static readonly HashSet<string> NotFileWords = new(StringComparer.OrdinalIgnoreCase)
     {
-        "my", "the", "a", "an", "this", "that", "file", "files", "document", "doc", "of", "for", "me", "copy", "backup",
+        "my", "the", "a", "an", "this", "that", "file", "files", "document", "doc", "of", "for", "me", "copy", "backup", "folder", "папка", "папката",
         "моя", "моят", "моето", "моите", "ми", "файла", "файл", "файлът", "документа", "документ", "на", "за",
     };
 
@@ -250,25 +262,11 @@ public sealed partial class WindowsActions(
 
     async Task<ActionReply?> CopyAsync(CopyRequest copy, CancellationToken ct)
     {
+        if (copy.NewName.Length > 0) return await NamedCopyAsync(copy, ct);
         string? folder = CopyDestination(copy.Where);
         if (folder is null) return null; // not a place known here: other help can answer
-        string[] words = WordRegex().Matches(copy.What.ToLowerInvariant())
-            .Select(match => match.Value.Trim('-'))
-            .Where(word => word.Length >= 2 && !NotFileWords.Contains(word))
-            .Select(word => word.EndsWith("-то") || word.EndsWith("-та") ? word[..^3] : word) // "CV-то" → "cv"
-            .Distinct()
-            .ToArray();
-        if (words.Length == 0) return null;
-
-        // A file the user saved the place of ("My CV is in D:\Docs\CV.pdf") comes first, then file search.
-        List<string> found = SavedFiles(copy.What);
-        if (found.Count == 0)
-        {
-            FileSearchResult result = await files.SearchAsync(new FileSearchQuery(words, [], null, 5), ct);
-            if (!result.Available) return new ActionReply($"File search isn't working right now ({result.Problem}), so I can't find {copy.What}.");
-            found = result.Files.Select(file => file.FullPath).Where(File.Exists).ToList();
-        }
-        if (found.Count == 0) return new ActionReply($"I couldn't find a file matching \"{copy.What}\". Try its name, like \"copy CV.pdf to the desktop\".");
+        (List<string> found, ActionReply? missing) = await FindAsync(copy.What, copy.Source, folders: false, ct);
+        if (missing is not null || found.Count == 0) return missing;
         if (found.Count == 1) return await CopyIntoAsync(found[0], folder);
 
         return new ActionReply($"Several files match \"{copy.What}\". Which one should I copy to {FolderLabel(folder)}?")
@@ -278,6 +276,45 @@ public sealed partial class WindowsActions(
                 $"{Path.GetFileName(path)} ({Shorten(Path.GetDirectoryName(path) ?? "", 30)})", new CopyFile(path, folder))),
                 new ActionOption("Cancel", null)],
         };
+    }
+
+    // The files "what" names: one picked from a list in the chat (source), a file the user saved the place of ("My CV is
+    // in D:\Docs\CV.pdf"), then file search. Nothing found and no reply: the words name no file (other help answers).
+    async Task<(List<string> Found, ActionReply? Missing)> FindAsync(string what, string? source, bool folders, CancellationToken ct)
+    {
+        // "It" that no list in the chat explained: the thing changed last (in the last 10 minutes), never a file named "it".
+        if (source is null && Pronoun().IsMatch(what.Trim()))
+        {
+            if (changeLog.Find(null, DateTime.Now) is { } last && DateTime.Now - last.At < TimeSpan.FromMinutes(10)) source = last.To;
+            else return ([], new ActionReply("Which file or folder do you mean? Say its name, or find it first (\"find my CV\")."));
+        }
+        if (source is null && FilePlaces.IsLatestDownload(what))
+        {
+            if (NewestDownload() is not { } newest) return ([], new ActionReply("There are no files in your Downloads folder."));
+            source = newest;
+        }
+        if (source is not null)
+        {
+            if (File.Exists(source) || Directory.Exists(source)) return ([source], null);
+            return ([], new ActionReply("That isn't there anymore."));
+        }
+        string[] words = WordRegex().Matches(what.ToLowerInvariant())
+            .Select(match => match.Value.Trim('-'))
+            .Where(word => word.Length >= 2 && !NotFileWords.Contains(word))
+            .Select(word => word.EndsWith("-то") || word.EndsWith("-та") ? word[..^3] : word) // "CV-то" → "cv"
+            .Distinct()
+            .ToArray();
+        if (words.Length == 0) return ([], null);
+
+        List<string> found = folders ? [] : SavedFiles(what);
+        if (found.Count == 0)
+        {
+            FileSearchResult result = await files.SearchAsync(new FileSearchQuery(words, [], null, 5, folders), ct);
+            if (!result.Available) return ([], new ActionReply($"File search isn't working right now ({result.Problem}), so I can't find {what}."));
+            found = result.Files.Select(file => file.FullPath).Where(path => folders ? Directory.Exists(path) : File.Exists(path)).ToList();
+        }
+        if (found.Count > 0) return (found, null);
+        return ([], new ActionReply($"I couldn't find a {(folders ? "folder" : "file")} matching \"{what}\". Try its name, like \"CV.pdf\"."));
     }
 
     // Copies a file into a folder, next to anything already there: "CV.pdf", then "CV (copy).pdf", "CV (copy 2).pdf".
@@ -586,6 +623,16 @@ public sealed partial class WindowsActions(
 
     /// <summary>The user's Downloads folder (it can be moved, so it's asked from Windows).</summary>
     public static string? DownloadsFolder => KnownFolder(Downloads);
+
+    // The file that arrived last in Downloads, not one still downloading. Some browsers keep the server's date as the
+    // change time, so the later of created and changed counts.
+    static string? NewestDownload() =>
+        DownloadsFolder is { } folder && Directory.Exists(folder)
+            ? new DirectoryInfo(folder).EnumerateFiles()
+                .Where(file => !file.Attributes.HasFlag(FileAttributes.Hidden)
+                               && file.Extension.ToLowerInvariant() is not (".crdownload" or ".part" or ".partial" or ".tmp"))
+                .MaxBy(file => file.CreationTime > file.LastWriteTime ? file.CreationTime : file.LastWriteTime)?.FullName
+            : null;
 
     static string? KnownFolder(Guid id)
     {

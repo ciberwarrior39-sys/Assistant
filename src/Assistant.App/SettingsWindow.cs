@@ -1359,6 +1359,12 @@ public sealed class SettingsWindow : Window
         panel.Children.Add(Check("Hand-raise (a silent \"!\" when you seem stuck)", edited.HandRaiseEnabled,
             value => edited.HandRaiseEnabled = value));
 
+        panel.Children.Add(Heading("Moving and making files"));
+        panel.Children.Add(Check("Automatic: move, rename and make files without asking first", edited.FileChangesWithoutAsking,
+            value => edited.FileChangesWithoutAsking = value));
+        panel.Children.Add(Hint("Off (manual): each change shows a card to confirm first. Either way there's an Undo button for 7 days " +
+                                "(or say \"undo that\"), nothing is ever overwritten, and Windows' and programs' folders are never touched."));
+
         panel.Children.Add(Heading("Screensaver"));
         panel.Children.Add(Check("Bounce around the screen before Windows turns it off", edited.ScreensaverEnabled,
             value => edited.ScreensaverEnabled = value));

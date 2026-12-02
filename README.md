@@ -223,6 +223,16 @@ finds files on your computer, and optional free cloud chat handles conversation.
   next to anything already there ("CV (copy).pdf"); buttons when several files match; Desktop, Documents, Downloads
   (small typos are fine), saved places, "the USB", a drive letter or a full path. Nothing goes online. Tested in `tests\Assistant.Checks`
   on real folders: changes, deletions, a missing folder and old versions expiring.
+- **Moving and making files** (English and Bulgarian): "move my CV to Documents", "rename it to CV 2026", "make a folder
+  called School on the desktop", "create a Word document called Essay", "export my to-do list to the desktop", "put a
+  shortcut to Spotify on the desktop", "zip the daskalo folder", "unzip it to the desktop", "make a copy of CV.pdf
+  called CV old". "It" is the file just found or just changed; "the latest file I've downloaded" is the newest file in
+  Downloads. Each change shows a card first (Settings > Features > "Automatic" skips it), never overwrites anything
+  (a taken name becomes "name (2)") and has Undo, also "undo that" for 7 days (`file-changes.json` in the data folder).
+  Windows', programs' and the app's own folders, hidden folders, drives and main folders are never touched. Before
+  unzipping, Windows Security scans the zip and the names inside are checked: a threat, paths outside the folder or a
+  zip bomb stop it, and programs inside are named, with a card even in automatic mode. Unzipped files keep Windows'
+  "from the internet" mark. Word, Excel and PowerPoint files use Office's own templates, so they need Office.
 - **Show me where to click** (English and Bulgarian): "where is the save button?", "I can't find the share button",
   "where do I click to change the font?", "how do I make the text bigger in this app?" (`къде е бутонът за запазване?`,
   `покажи ми къде да натисна, за да сменя шрифта`). The app reads the controls of the window you were using through

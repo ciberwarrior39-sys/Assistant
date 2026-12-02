@@ -4,7 +4,14 @@ The newest version is first. The app shows this in Settings > What's new, and ea
 Each version starts with a line "## <version> (<month> <year>)", and each change is one line starting with "- ".
 The first three lines of a version are the highlights shown after an update.
 
-## 0.9.1 (in progress)
+## 0.9.2 (December 2026)
+- **Moving, renaming and making files:** "move my CV to Documents", "rename it to CV 2026", "make a folder called School on the desktop", "create a Word document called Essay" (and in Bulgarian), also on a file just found ("move the second one to the USB"). Each change shows a card first (or, with Settings > Features > "Automatic", is done right away), never overwrites anything (a taken name becomes "name (2)"), and has an Undo button; "undo that" works for 7 days, also after a restart. Windows', programs' and the assistant's own folders, hidden folders and whole drives are never touched. Word, Excel and PowerPoint files need Office installed.
+- **Export the to-do list:** "export my to-do list to the desktop", "save my to-do list in daskalo" (or „запази списъка със задачи на работния плот") makes a "To-do list.txt" there, open items first, with the same card and Undo as other new files.
+- **Shortcuts, zips and named copies:** "put a shortcut to Spotify on the desktop" (an app, a folder, a file or a website), "zip the daskalo folder" and "unzip it", "make a copy of CV.pdf called CV old" (and in Bulgarian). Like the other file changes: a card first, nothing overwritten, and Undo (what was made goes to the Recycle Bin).
+- **Unzipping, safely:** "unzip it to the desktop", "extract daskalo.zip into Documents" (or „разархивирай го на работния плот"). Before unzipping, Windows Security scans the zip (on this PC) and the names inside are checked: a threat, files that would land outside the folder, or a "zip bomb" stop it; programs and scripts in it (and a program pretending to be a PDF) are pointed out, with a card even in automatic mode. Unzipped files keep Windows' "from the internet" mark, so Windows still warns before running them.
+- **"The latest file I've downloaded":** when you don't remember the name, "unzip my latest download", "rename the last file I downloaded to Invoice", "open the latest download" (and „последния изтеглен файл") use the newest file in Downloads.
+
+## 0.9.1 (December 2026)
 - **Send the details, names hidden:** after cloud chat answers a question that follows a private answer (calendar, mail, files), a "Send what I found, names hidden…" button shows exactly what would go: that answer, with every name, email address and phone number replaced by [name 1], [email 1]… Edit it or cancel; only after Send does it go, and the real names are put back into the answer on your computer.
 - **"Understood as":** when a follow-up is reworded before it's answered ("and tomorrow?"), the small line under the reply shows what it was understood as, so a wrong guess is easy to spot.
 - **Picks from the list in your words:** after a file search, the local model sees the numbered list with what each item is, so "the one with Proba in it" opens the right one.

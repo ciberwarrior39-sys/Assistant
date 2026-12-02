@@ -51,7 +51,13 @@ public static partial class ActionParser
         if (text.Length == 0 || text.Length > 200) return null;
 
         if (Backup(text) is { } backup) return backup;
+        if (Find(Commas().Replace(text, " "), ExportList) is { } export) // before "copy X to Y"
+            return new ExportTodo(export.Groups["where"].Value.Trim(), export.Groups["name"].Value.Trim().Trim('"', '\'', '„', '“', '”'));
+        if (Find(text, NamedCopy) is { } named) // before "copy X to Y": "copy it to the desktop as CV old"
+            return new CopyRequest(named.Groups["what"].Value.Trim(), named.Groups["where"].Value.Trim(),
+                                   NewName: named.Groups["name"].Value.Trim().Trim('"', '\'', '„', '“', '”'));
         if (Copy(text) is { } copy) return copy;
+        if (FileWork(text) is { } fileWork) return fileWork;
         if (First(text, TempFiles)) return new CleanUp(CleanUpKind.TempFiles, Confirmed: false);
         if (First(text, OldInstallers)) return new CleanUp(CleanUpKind.OldInstallers, Confirmed: false);
         if (CheckUp(text) is { } checkUp) return checkUp;
@@ -81,7 +87,7 @@ public static partial class ActionParser
         ["усилиш"] = "усили", ["заглушиш"] = "заглуши", ["отвориш"] = "отвори", ["стартираш"] = "стартирай", ["заключиш"] = "заключи",
         ["изпразниш"] = "изпразни", ["изчистиш"] = "изчисти", ["направиш"] = "направи", ["потърсиш"] = "потърси", ["сложиш"] = "сложи",
         ["включиш"] = "включи", ["изключиш"] = "изключи", ["прескочиш"] = "прескочи", ["върнеш"] = "върни", ["смениш"] = "смени",
-        ["покажеш"] = "покажи",
+        ["покажеш"] = "покажи", ["преместиш"] = "премести", ["преименуваш"] = "преименувай", ["създадеш"] = "създай",
         ["изтриеш"] = "изтрий", ["махнеш"] = "махни", ["почистиш"] = "почисти", ["премахнеш"] = "премахни",
         // "би ли пуснал/пуснала …"
         ["пуснал"] = "пусни", ["пуснала"] = "пусни",
@@ -457,6 +463,112 @@ public static partial class ActionParser
         new(@"^(?:направи|създай|запази|сложи)\s+(?:ми\s+)?(?:резервно\s+)?копие\s+(?:на|за)\s+(?<what>.+?)\s+(?:в|във|на)\s+(?<where>.+)$", Options),
         new(@"^(?:копирай|архивирай)\s+(?:ми\s+)?(?<what>.+?)\s+(?:в|във|на)\s+(?<where>.+)$", Options),
     ];
+
+    // "move my CV to Documents", "rename it to CV 2026", "make a folder called School on the desktop", "create a Word
+    // document called Essay", "undo that"; and in Bulgarian. A place the runner doesn't know lets other help answer.
+    static ActionIntent? FileWork(string text)
+    {
+        if (First(text, UndoChange)) return new UndoFileChange();
+        if (Find(text, MoveTo) is { } move) return new MoveRequest(move.Groups["what"].Value.Trim(), move.Groups["where"].Value.Trim());
+        if (Find(text, RenameTo) is { } rename) return new RenameRequest(rename.Groups["what"].Value.Trim(), rename.Groups["name"].Value.Trim());
+        // "Make a new folder, on my desktop and name it Dragan": commas are just pauses here.
+        string loose = Commas().Replace(text, " ");
+        if (Find(loose, NewFolder) is { } folder) return new NewItemRequest(folder.Groups["name"].Value.Trim(), folder.Groups["where"].Value.Trim(), Folder: true);
+        if (Find(text, ShortcutTo) is { } shortcut) return new LinkRequest(shortcut.Groups["what"].Value.Trim(), shortcut.Groups["where"].Value.Trim());
+        if (Find(text, UnzipIt) is { } unzip) return new ZipRequest(unzip.Groups["what"].Value.Trim(), Unzip: true, Where: unzip.Groups["where"].Value.Trim());
+        if (Find(text, ZipIt) is { } zip) return new ZipRequest(zip.Groups["what"].Value.Trim(), Unzip: false);
+        if (Find(loose, NewFile) is not { } file) return null;
+        string name = file.Groups["name"].Value.Trim().Trim('"', '\'', '„', '“', '”');
+        string kind = file.Groups["kind"].Value.ToLowerInvariant();
+        string extension = kind.Contains("word") || kind.Contains("уърд") || kind == "document" || kind == "документ" ? ".docx"
+            : kind.Contains("excel") || kind.Contains("ексел") || kind.Contains("spreadsheet") || kind.Contains("таблица") ? ".xlsx"
+            : kind.Contains("powerpoint") || kind.Contains("presentation") || kind.Contains("презентация") ? ".pptx"
+            : kind.Contains("markdown") ? ".md" : ".txt";
+        // "notes.md" says its own type; "shopping list" gets the one asked for.
+        if (!(kind is "file" or "файл" && System.IO.Path.HasExtension(name))) name += extension;
+        return new NewItemRequest(name, file.Groups["where"].Value.Trim(), Folder: false);
+    }
+
+    // "export my to-do list to the desktop", "save my to-do list in daskalo", "запази списъка със задачи на работния плот".
+    static readonly Regex[] ExportList =
+    [
+        // "my list" alone is the to-do list: the only list the assistant keeps. "…and name it X" names the file.
+        new($@"^{Polite}(?:export|save|copy|put|write|send)\s+(?:my\s+|the\s+)?(?:to-?\s?do(?:\s+list)?|to-?\s?dos|task\s+list|tasks|list)(?:\s+as\s+a\s+(?:text\s+)?file)?(?:\s+(?:to|on|in|into|onto)\s+(?<where>.+?))?(?:\s+(?:and\s+)?(?:call|name)\s+it\s+(?<name>.+)|\s+(?:as|called|named)\s+(?<name>.+))?$", Options),
+        new(@"^(?:експортирай|запази|копирай|сложи|изнеси)\s+(?:ми\s+)?(?:списъка(?:\s+ми)?(?:\s+(?:със|с)\s+задачи)?|задачите(?:\s+ми)?)(?:\s+(?:на|в|във)\s+(?<where>.+?))?(?:\s+(?:и\s+)?(?:го\s+)?(?:кръсти|наречи|именувай)(?:\s+го)?\s+(?<name>.+)|\s+(?:като|с\s+име)\s+(?<name>.+))?$", Options),
+    ];
+
+    // "make a copy of CV.pdf called CV old", "copy it to the desktop as CV old", "направи копие на CV-то с име CV старо".
+    static readonly Regex[] NamedCopy =
+    [
+        new($@"^{Polite}(?:make|create)\s+(?:a\s+)?(?:copy|duplicate)\s+of\s+(?<what>.+?)(?:\s+(?:in|on|to|into|at)\s+(?<where>.+?))?\s+(?:called|named|as|and\s+(?:call|name)\s+it)\s+(?<name>.+)$", Options),
+        new($@"^{Polite}(?:copy|duplicate)\s+(?<what>.+?)(?:\s+(?:to|into|in|on)\s+(?<where>.+?))?\s+(?:as|called|named|and\s+(?:call|name)\s+it)\s+(?<name>.+)$", Options),
+        new(@"^(?:направи|създай)\s+(?:ми\s+)?копие\s+на\s+(?<what>.+?)(?:\s+(?:в|във|на)\s+(?<where>.+?))?\s+(?:с\s+име|като|и\s+го\s+(?:кръсти|наречи))\s+(?<name>.+)$", Options),
+        new(@"^(?:копирай|дублирай)\s+(?<what>.+?)(?:\s+(?:в|във|на)\s+(?<where>.+?))?\s+(?:като|с\s+име|и\s+го\s+(?:кръсти|наречи))\s+(?<name>.+)$", Options),
+    ];
+
+    // "put a shortcut to Spotify on the desktop", "направи пряк път към Spotify". (Keyboard shortcuts name keys, and are
+    // answered before this.)
+    static readonly Regex[] ShortcutTo =
+    [
+        new($@"^{Polite}(?:make|create|add|put|place)\s+(?:a\s+)?(?:desktop\s+)?shortcut\s+(?:to|for|of)\s+(?<what>.+?)(?:\s+(?:on|in|to|at)\s+(?<where>.+))?$", Options),
+        new(@"^(?:направи|създай|сложи|добави)\s+(?:ми\s+)?пряк\s+път\s+(?:към|до|за)\s+(?<what>.+?)(?:\s+(?:на|в|във)\s+(?<where>.+))?$", Options),
+    ];
+
+    // "zip the daskalo folder", "compress it", "make a zip of daskalo", "архивирай daskalo" ("архивирай X в Y" is a copy).
+    static readonly Regex[] ZipIt =
+    [
+        new($@"^{Polite}(?:zip(?:\s+up)?|compress)\s+(?<what>.+?)(?:\s+(?:into|to|as)\s+(?:a\s+)?zip(?:\s+file)?)?$", Options),
+        new($@"^{Polite}(?:make|create)\s+(?:a\s+)?zip(?:\s+file)?\s+(?:of|from)\s+(?<what>.+)$", Options),
+        new(@"^(?:компресирай|зипни|архивирай)\s+(?<what>.+)$", Options),
+    ];
+
+    // "unzip it (to the desktop)", "extract daskalo.zip into Documents", "разархивирай го на работния плот". "Extract"
+    // only with a zip in it, or "it" and a place ("extract the text" isn't one).
+    static readonly Regex[] UnzipIt =
+    [
+        new($@"^{Polite}(?:unzip|unpack|decompress)\s+(?<what>.+?)(?:\s+(?:to|into|in|on|onto)\s+(?<where>.+))?$", Options),
+        new($@"^{Polite}extract\s+(?<what>.+?\.zip|.+?\s+zip(?:\s+file)?|the\s+zip(?:\s+file)?)(?:\s+(?:to|into|in|on|onto)\s+(?<where>.+))?$", Options),
+        new($@"^{Polite}extract\s+(?<what>it|this|that)\s+(?:to|into|in|on|onto)\s+(?<where>.+)$", Options),
+        new(@"^(?:разархивирай|разопаковай)\s+(?<what>.+?)(?:\s+(?:в|във|на)\s+(?<where>.+))?$", Options),
+    ];
+
+    static readonly Regex[] UndoChange =
+    [
+        new(@"^(?:undo|undo\s+(?:that|it|this)|undo\s+the\s+(?:last\s+)?(?:move|rename|change)|put\s+it\s+back(?:\s+where\s+it\s+was)?)$", Options),
+        new(@"^(?:отмени(?:\s+(?:това|го|последното))?|върни\s+(?:го|я|ги)(?:\s+обратно|\s+където\s+беше)?)$", Options),
+    ];
+
+    static readonly Regex[] MoveTo =
+    [
+        new($@"^{Polite}(?:move|transfer|relocate)\s+(?<what>.+?)\s+(?:to|into|in|onto|on)\s+(?<where>.+)$", Options),
+        new(@"^(?:премести|прехвърли)\s+(?:ми\s+)?(?<what>.+?)\s+(?:в|във|на)\s+(?<where>.+)$", Options),
+    ];
+
+    static readonly Regex[] RenameTo =
+    [
+        new($@"^{Polite}(?:rename\s+(?<what>.+?)\s+(?:to|as|into)|change\s+the\s+name\s+of\s+(?<what>.+?)\s+to)\s+(?<name>.+)$", Options),
+        new(@"^(?:преименувай\s+(?<what>.+?)\s+(?:на|като)|смени\s+името\s+на\s+(?<what>.+?)\s+на)\s+(?<name>.+)$", Options),
+    ];
+
+    static readonly Regex[] NewFolder =
+    [
+        // "create a folder on my desktop and name it Test": the place first, the name after "call/name it".
+        new($@"^{Polite}(?:make|create|add)\s+(?:a\s+)?(?:new\s+)?folder(?:\s+(?:\p{{L}}{{1,4}}\s+)?(?!and\s)(?<where>.+?))?\s+(?:and\s+)?(?:call|name)\s+it\s+(?<name>.+)$", Options),
+        new(@"^(?:направи|създай)\s+(?:нова\s+)?папка(?:\s+(?:\p{L}{1,3}\s+)?(?!(?:и|я|го)\s)(?<where>.+?))?\s+(?:и\s+)?(?:я\s+)?(?:кръсти|наречи|именувай)(?:\s+я)?\s+(?<name>.+)$", Options),
+        new($@"^{Polite}(?:make|create|add)\s+(?:a\s+)?(?:new\s+)?folder\s+(?:called\s+|named\s+)?(?!(?:of|about|for|from|with)\s)(?<name>.+?)(?:\s+(?:on|in|at)\s+(?<where>.+))?$", Options),
+        new(@"^(?:направи|създай)\s+(?:нова\s+)?папка\s+(?:с\s+име\s+|наречена\s+)?(?<name>.+?)(?:\s+(?:на|в|във)\s+(?<where>.+))?$", Options),
+    ];
+
+    static readonly Regex[] NewFile =
+    [
+        new($@"^{Polite}(?:make|create|add)\s+(?:a\s+|an\s+)?(?:new\s+)?(?<kind>text\s+(?:file|document)|word\s+(?:document|file)|document|excel\s+(?:file|sheet|spreadsheet|workbook)|spreadsheet|powerpoint(?:\s+(?:file|presentation))?|presentation|markdown\s+file|file)(?:\s+(?:\p{{L}}{{1,4}}\s+)?(?!and\s)(?<where>.+?))?\s+(?:and\s+)?(?:call|name)\s+it\s+(?<name>.+)$", Options),
+        new(@"^(?:направи|създай)\s+(?:нов\s+|нова\s+)?(?<kind>текстов\s+(?:файл|документ)|уърд\s+документ|документ|ексел\s+(?:файл|таблица)|таблица|презентация|файл)(?:\s+(?:\p{L}{1,3}\s+)?(?!(?:и|я|го)\s)(?<where>.+?))?\s+(?:и\s+)?(?:го\s+|я\s+)?(?:кръсти|наречи|именувай)(?:\s+(?:го|я))?\s+(?<name>.+)$", Options),
+        new($@"^{Polite}(?:make|create|add)\s+(?:a\s+|an\s+)?(?:new\s+)?(?<kind>text\s+(?:file|document)|word\s+(?:document|file)|document|excel\s+(?:file|sheet|spreadsheet|workbook)|spreadsheet|powerpoint(?:\s+(?:file|presentation))?|presentation|markdown\s+file|file)\s+(?:called\s+|named\s+)?(?!(?:of|about|for|from|with)\s)(?<name>.+?)(?:\s+(?:on|in|at)\s+(?<where>.+))?$", Options),
+        new(@"^(?:направи|създай)\s+(?:нов\s+|нова\s+)?(?<kind>текстов\s+(?:файл|документ)|уърд\s+документ|документ|ексел\s+(?:файл|таблица)|таблица|презентация|файл)\s+(?:с\s+име\s+|наречен[ао]?\s+)?(?!(?:за|от|с)\s)(?<name>.+?)(?:\s+(?:на|в|във)\s+(?<where>.+))?$", Options),
+    ];
+
+    [GeneratedRegex(@"\s*,\s*")]
+    private static partial Regex Commas();
 
     [GeneratedRegex(@"^(?:all\s+)?(?:of\s+)?(?:my\s+|the\s+)?(?:files|stuff|everything|data|pc|computer|laptop|всичко|файловете(?:\s+ми)?|компютъра)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex AllFiles();

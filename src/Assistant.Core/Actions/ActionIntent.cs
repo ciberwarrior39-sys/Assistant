@@ -92,9 +92,45 @@ public sealed record CleanUp(CleanUpKind Kind, bool Confirmed = true) : ActionIn
 
 /// <summary>
 /// "Make a backup of my CV on the desktop", "copy report.docx to the USB": find the file, copy it into that folder.
-/// The runner passes (null) when it doesn't know the place, so other help can answer.
+/// The runner passes (null) when it doesn't know the place, so other help can answer. Source: a file already picked from
+/// a list in the chat ("copy it to the USB").
 /// </summary>
-public sealed record CopyRequest(string What, string Where) : ActionIntent;
+public sealed record CopyRequest(string What, string Where, string? Source = null, string NewName = "") : ActionIntent;
+
+/// <summary>"Put a shortcut to Spotify on the desktop": to an app, a folder, a file or a website (Where "": the desktop).</summary>
+public sealed record LinkRequest(string What, string Where, string? Source = null) : ActionIntent;
+
+/// <summary>"Zip the daskalo folder" (next to it, as daskalo.zip) or "unzip it" (into a folder next to it).</summary>
+public sealed record ZipRequest(string What, bool Unzip, string? Source = null, string Where = "") : ActionIntent;
+
+/// <summary>"Move my CV to Documents", "move it to the USB": found like CopyRequest, then a <see cref="FileChange"/>.</summary>
+public sealed record MoveRequest(string What, string Where, string? Source = null) : ActionIntent;
+
+/// <summary>"Rename it to CV 2026": the file keeps its type when the new name doesn't say one.</summary>
+public sealed record RenameRequest(string What, string NewName, string? Source = null) : ActionIntent;
+
+/// <summary>
+/// "Make a folder called School on the desktop", "create a Word document called Essay" (Where "": the desktop).
+/// Content: what a new text file holds (an exported to-do list); null for an empty one.
+/// </summary>
+public sealed record NewItemRequest(string Name, string Where, bool Folder, string? Content = null) : ActionIntent;
+
+/// <summary>
+/// "Export my to-do list to the desktop (and name it X)": becomes a <see cref="NewItemRequest"/> with the list in it.
+/// Name "": "To-do list".
+/// </summary>
+public sealed record ExportTodo(string Where, string Name = "") : ActionIntent;
+
+public enum FileOp { Move, Rename, NewFolder, NewFile, CopyAs, Zip, Unzip, Shortcut }
+
+/// <summary>
+/// One exact change: Source (none for new items) to Target, the full new path. Shown on a card first unless the user
+/// chose "without asking" (Confirmed is set by its button); never overwrites, and can be undone for 7 days.
+/// </summary>
+public sealed record FileChange(FileOp Op, string Source, string Target, bool Confirmed = false, string? Content = null) : ActionIntent;
+
+/// <summary>"Undo that" (the latest change) or an Undo button (that one).</summary>
+public sealed record UndoFileChange(string? Id = null) : ActionIntent;
 
 /// <summary>From the buttons when several files matched: copy this one into that folder.</summary>
 public sealed record CopyFile(string Source, string Folder) : ActionIntent;

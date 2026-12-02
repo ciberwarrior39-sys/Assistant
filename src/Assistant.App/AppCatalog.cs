@@ -83,10 +83,20 @@ public sealed class AppCatalog
         return 0;
     }
 
-    static string Normalize(string text) =>
-        string.Join(' ', text.ToLowerInvariant()
+    static string Normalize(string text)
+    {
+        string[] words = text.ToLowerInvariant()
                              .Replace('-', ' ').Replace('_', ' ').Replace('.', ' ')
-                             .Split(' ', StringSplitOptions.RemoveEmptyEntries));
+                             .Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        // "ms access", "microsoft access" and "Access" are the same app.
+        if (words.Length > 1 && words[0] is "ms" or "microsoft") words = words[1..];
+        return string.Join(' ', words);
+    }
+
+    /// <summary>An app's own Start menu shortcut ("Access.lnk"): it has the real program and icon, so it's the one to copy.</summary>
+    public static string? StartMenuLink(string name) =>
+        FromStartMenu().FirstOrDefault(app => app.Id.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase)
+                                              && Normalize(app.Name) == Normalize(name))?.Id;
 
     static List<InstalledApp> Read()
     {

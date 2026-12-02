@@ -112,6 +112,10 @@ public sealed class AppConfig
     // searchLoopTrips: back-and-forths between an app and search pages within 5 minutes.
     // stuckSwitches: window switches within 3 minutes before sitting still in one window.
     public bool HandRaiseEnabled { get; set; } = true;
+
+    // Moving, renaming and making files from the chat: false (manual) shows a card to confirm each one first; true
+    // (automatic) does it right away. Either way there's an Undo button, for 7 days.
+    public bool FileChangesWithoutAsking { get; set; }
     public int SearchLoopTrips { get; set; } = 3;
     public int StuckSwitches { get; set; } = 10;
 

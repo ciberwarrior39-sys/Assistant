@@ -635,6 +635,123 @@ static class Program
                   pickerActions.Last is OpenFoundFile { Path: var picked } && picked == plainFolder && reply.UnderstoodAs == "open number 1",
                   $"{reply.Route}: {reply.UnderstoodAs}");
 
+            // Moving, renaming and making files: what the words ask for, where it may happen, and the undo list.
+            Check("\"move my CV to documents\", \"rename it to CV 2026\" and \"премести го на работния плот\"",
+                  ActionParser.Parse("move my CV to documents") is MoveRequest { What: "my CV", Where: "documents" }
+                  && ActionParser.Parse("can you rename it to CV 2026?") is RenameRequest { What: "it", NewName: "CV 2026" }
+                  && ActionParser.Parse("премести го на работния плот") is MoveRequest { What: "го" });
+            Check("\"make a folder called School on the desktop\", \"create a word document called Essay\", \"create a file called notes.md\"",
+                  ActionParser.Parse("make a folder called School on the desktop") is NewItemRequest { Name: "School", Where: "the desktop", Folder: true }
+                  && ActionParser.Parse("create a word document called Essay") is NewItemRequest { Name: "Essay.docx", Where: "", Folder: false }
+                  && ActionParser.Parse("create a file called notes.md") is NewItemRequest { Name: "notes.md" }
+                  && ActionParser.Parse("създай папка Училище на работния плот") is NewItemRequest { Name: "Училище", Folder: true });
+            Check("\"create a folder on my desktop and name it Test\": the name is Test",
+                  ActionParser.Parse("Create a folder on my desktop and name it Test.") is NewItemRequest { Name: "Test", Where: "my desktop", Folder: true }
+                  && ActionParser.Parse("make a new folder and call it School") is NewItemRequest { Name: "School", Where: "" }
+                  && ActionParser.Parse("Make a new folder, om my desktop and name it Dragan") is NewItemRequest { Name: "Dragan", Where: "my desktop" }
+                  && ActionParser.Parse("create a text file on the desktop and call it notes") is NewItemRequest { Name: "notes.txt", Where: "the desktop" }
+                  && ActionParser.Parse("създай папка на работния плот и я кръсти Тест") is NewItemRequest { Name: "Тест", Where: "работния плот" });
+            Check("\"move that folder to daskalo\": a place can be any folder's name",
+                  ActionParser.Parse("Move that folder to daskalo") is MoveRequest { What: "that folder", Where: "daskalo" });
+            Check("\"undo that\" and \"върни го\" undo; \"make a document of this chat\" and \"put the volume to 30\" aren't file work",
+                  ActionParser.Parse("undo that") is UndoFileChange && ActionParser.Parse("върни го обратно") is UndoFileChange
+                  && ActionParser.Parse("make a document of this chat") is not NewItemRequest && ActionParser.Parse("put the volume to 30") is not MoveRequest);
+            string[] denied = [@"C:\Windows", @"C:\Program Files", @"C:\Users\Me\AppData", @"C:\Users\Me\Documents\Assistant"];
+            string[] main = [@"C:\Users\Me", @"C:\Users\Me\Desktop", @"C:\Users\Me\Documents"];
+            Check("your own folders and other drives may change; Windows, programs, AppData, hidden folders and the app's own may not",
+                  FilePlaces.Problem(@"C:\Users\Me\Documents\CV.pdf", @"C:\Users\Me", @"C:\", denied) is null
+                  && FilePlaces.Problem(@"D:\School\Essay.docx", @"C:\Users\Me", @"C:\", denied) is null
+                  && FilePlaces.Problem(@"C:\Windows\System32\x.dll", @"C:\Users\Me", @"C:\", denied) is not null
+                  && FilePlaces.Problem(@"C:\Users\Me\AppData\Local\x", @"C:\Users\Me", @"C:\", denied) is not null
+                  && FilePlaces.Problem(@"C:\Users\Me\Documents\Assistant\config.json", @"C:\Users\Me", @"C:\", denied) is not null
+                  && FilePlaces.Problem(@"C:\Users\Me\.ssh\id", @"C:\Users\Me", @"C:\", denied) is not null
+                  && FilePlaces.Problem(@"C:\Games\save.dat", @"C:\Users\Me", @"C:\", denied) is not null);
+            Check("…and a whole drive or a main folder like Desktop is never moved or renamed",
+                  FilePlaces.SourceProblem(@"C:\Users\Me\Desktop", @"C:\Users\Me", @"C:\", denied, main) is not null
+                  && FilePlaces.SourceProblem(@"D:\", @"C:\Users\Me", @"C:\", denied, main) is not null
+                  && FilePlaces.SourceProblem(@"C:\Users\Me\Desktop\School", @"C:\Users\Me", @"C:\", denied, main) is null);
+            Check("names Windows can't use are refused; quotes around a name are dropped",
+                  FilePlaces.CleanName(" \"Essay\" ") == "Essay" && FilePlaces.CleanName("a/b") is null && FilePlaces.CleanName("CON") is null
+                  && FilePlaces.CleanName("CV 2026") == "CV 2026");
+            Check("\"the latest file I've downloaded\", \"my last download\", \"последния изтеглен файл\" mean the newest download; \"the last file\" doesn't",
+                  new[] { "the latest file I've downloaded", "the last file I downloaded", "my latest download", "the most recent download.",
+                          "the last downloaded file", "the newest one I just downloaded", "последния изтеглен файл", "последния файл, който свалих",
+                          "последното, което изтеглих", "последното свалено" }.All(FilePlaces.IsLatestDownload)
+                  && !FilePlaces.IsLatestDownload("the last file") && !FilePlaces.IsLatestDownload("последния файл")
+                  && ActionParser.Parse("zip the latest file I've downloaded") is ZipRequest { What: "the latest file I've downloaded" }
+                  && ActionParser.Parse("rename my last download to Invoice") is RenameRequest { What: "my last download", NewName: "Invoice" }
+                  && ActionParser.Parse("open the latest download") is OpenTarget { Name: var latest } && FilePlaces.IsLatestDownload(latest));
+            string spot = Path.Combine(root, "free");
+            Directory.CreateDirectory(spot);
+            File.WriteAllText(Path.Combine(spot, "a.txt"), "");
+            Check("nothing is overwritten: a taken name becomes \"a (2).txt\"",
+                  FilePlaces.Free(Path.Combine(spot, "a.txt")) == Path.Combine(spot, "a (2).txt") && FilePlaces.Free(Path.Combine(spot, "b.txt")) == Path.Combine(spot, "b.txt"));
+            var changes = new FileChangeLog(Path.Combine(root, "file-changes.json"));
+            FileChangeEntry moved = changes.Add(FileOp.Move, @"C:\a\x.txt", @"C:\b\x.txt", now);
+            changes.Add(FileOp.NewFolder, "", @"C:\b\old", now.AddDays(-8));
+            Check("the undo list keeps changes for 7 days, latest first, and forgets undone ones",
+                  changes.Find(null, now)?.Id == moved.Id && changes.Find(moved.Id, now) is not null
+                  && changes.Find(null, now.AddDays(8)) is null);
+            changes.Remove(moved.Id, now);
+            Check("…an undone change is gone", changes.Find(moved.Id, now) is null);
+            var mover = new FakeActions();
+            AssistantService moving = Build("normal", Path.Combine(root, "11"), memoryFolder, mover);
+            moving.Conversation.Add("can you find a file named Proba?", "tool:search_files", "Here's the file I found.", DateTime.Now, [proba]);
+            reply = await moving.SendAsync("move it to documents", CancellationToken.None);
+            Check("\"move it to documents\" after a search moves that file", mover.Last is MoveRequest { Source: var movedPath } && movedPath == proba.FullPath,
+                  $"{reply.Route}: {mover.Last}");
+            Check("copies with a new name: \"make a copy of CV.pdf called CV old\", \"copy it to the desktop as CV old\"",
+                  ActionParser.Parse("make a copy of CV.pdf called CV old") is CopyRequest { What: "CV.pdf", Where: "", NewName: "CV old" }
+                  && ActionParser.Parse("copy it to the desktop as CV old") is CopyRequest { What: "it", Where: "the desktop", NewName: "CV old" }
+                  && ActionParser.Parse("направи копие на CV-то с име CV старо") is CopyRequest { NewName: "CV старо" }
+                  && ActionParser.Parse("copy CV.pdf to the desktop") is CopyRequest { NewName: "" });
+            Check("shortcuts: \"put a shortcut to Spotify on the desktop\", \"make a shortcut to youtube.com\", \"направи пряк път към Spotify\"",
+                  ActionParser.Parse("put a shortcut to Spotify on the desktop") is LinkRequest { What: "Spotify", Where: "the desktop" }
+                  && ActionParser.Parse("make a shortcut to youtube.com") is LinkRequest { What: "youtube.com", Where: "" }
+                  && ActionParser.Parse("направи пряк път към Spotify на работния плот") is LinkRequest { What: "Spotify", Where: "работния плот" });
+            Check("zip and unzip: \"zip the daskalo folder\", \"unzip it\", \"архивирай daskalo\"; \"extract the text from this picture\" isn't one",
+                  ActionParser.Parse("zip the daskalo folder") is ZipRequest { What: "the daskalo folder", Unzip: false }
+                  && ActionParser.Parse("unzip it") is ZipRequest { What: "it", Unzip: true }
+                  && ActionParser.Parse("extract daskalo.zip") is ZipRequest { Unzip: true }
+                  && ActionParser.Parse("архивирай daskalo") is ZipRequest { Unzip: false }
+                  && ActionParser.Parse("extract the text from this picture") is not ZipRequest);
+            Check("unzip into a place: \"unzip it to the desktop\", \"extract daskalo.zip into Documents\", \"разархивирай го на работния плот\"",
+                  ActionParser.Parse("unzip it to the desktop") is ZipRequest { What: "it", Where: "the desktop", Unzip: true }
+                  && ActionParser.Parse("extract daskalo.zip into Documents") is ZipRequest { What: "daskalo.zip", Where: "Documents" }
+                  && ActionParser.Parse("extract it to the desktop") is ZipRequest { What: "it", Where: "the desktop" }
+                  && ActionParser.Parse("разархивирай го на работния плот") is ZipRequest { What: "го", Where: "работния плот" }
+                  && ActionParser.Parse("unzip it") is ZipRequest { Where: "" }
+                  && ActionParser.Parse("extract it") is not ZipRequest);
+            {
+                var plain = ZipSafety.Inspect([("photos/a.jpg", 2_000_000, 1_900_000), ("notes.txt", 100, 60)]);
+                var programs = ZipSafety.Inspect([("setup.exe", 5_000_000, 4_000_000), ("run.bat", 100, 80), ("invoice.pdf.exe", 300_000, 200_000)]);
+                Check("zip safety: a plain zip is fine; programs and a program dressed as a PDF are warned about; outside paths and zip bombs are refused",
+                      plain is { Danger: null, Careful: false }
+                      && programs.Danger is null && programs.Careful && programs.Programs.SequenceEqual(["setup.exe", "run.bat"]) && programs.Disguised.SequenceEqual(["invoice.pdf.exe"])
+                      && ZipSafety.Inspect([("../../Windows/evil.dll", 10, 10)]).Danger is not null
+                      && ZipSafety.Inspect([("C:/Users/x/a.txt", 10, 10)]).Danger is not null
+                      && ZipSafety.Inspect([("big.bin", 5L * 1024 * 1024 * 1024, 5_000_000)]).Danger is not null
+                      && ZipSafety.Inspect([("movie.mp4", 3L * 1024 * 1024 * 1024, 2_900_000_000)]).Danger is null
+                      && ZipSafety.Describe(plain, threat: false) == "Windows Security checked it: nothing found."
+                      && ZipSafety.Describe(programs, threat: null).Contains("couldn't check") && ZipSafety.Describe(programs, threat: false).Contains("invoice.pdf.exe looks like a document but is a program"));
+            }
+            Check("\"export my to-do list to the desktop\" and \"запази списъка със задачи в daskalo\"",
+                  ActionParser.Parse("export my to-do list to the desktop") is ExportTodo { Where: "the desktop" }
+                  && ActionParser.Parse("save my todo list") is ExportTodo { Where: "" }
+                  && ActionParser.Parse("copy my to-do list to daskalo") is ExportTodo { Where: "daskalo" }
+                  && ActionParser.Parse("запази списъка със задачи в daskalo") is ExportTodo { Where: "daskalo" }
+                  && ActionParser.Parse("save my list to the desktop and name it For Assistant") is ExportTodo { Where: "the desktop", Name: "For Assistant" }
+                  && ActionParser.Parse("export my to-do list as Shopping") is ExportTodo { Where: "", Name: "Shopping" }
+                  && ActionParser.Parse("запази списъка на работния плот и го кръсти Задачи") is ExportTodo { Where: "работния плот", Name: "Задачи" });
+            await moving.SendAsync("add buy milk to my to-do list", CancellationToken.None);
+            reply = await moving.SendAsync("export my to-do list to the desktop", CancellationToken.None);
+            Check("…it becomes a new text file with the list in it", mover.Last is NewItemRequest { Name: "To-do list.txt", Where: "the desktop", Content: { } listed }
+                  && listed.Contains("☐ buy milk"), $"{reply.Route}: {mover.Last}");
+            await moving.RunActionAsync(new FileChange(FileOp.Move, proba.FullPath, @"C:\Users\Me\Documents\Proba.accdb", Confirmed: true), CancellationToken.None);
+            reply = await moving.SendAsync("Rename it to Pesho", CancellationToken.None);
+            Check("after pressing \"Move it\", \"rename it to Pesho\" renames the moved file, not one called \"it\"",
+                  mover.Last is RenameRequest { Source: @"C:\Users\Me\Documents\Proba.accdb", NewName: "Pesho" }, $"{reply.Route}: {mover.Last}");
+
             AssistantService lite = Build("lite", Path.Combine(root, "2"), memoryFolder);
             await lite.SendAsync("what's on my calendar today?", CancellationToken.None);
             reply = await lite.SendAsync("and tomorrow?", CancellationToken.None);
@@ -1511,6 +1628,9 @@ sealed class FakeActions : IActionRunner
             return Task.FromResult<ActionReply?>(null);
         Ran++;
         Last = intent;
+        // A confirmed file change shows where the thing is now, like the real one.
+        if (intent is FileChange { Confirmed: true } change)
+            return Task.FromResult<ActionReply?>(new ActionReply("Moved.") { Files = [new FileHit(change.Target, DateTime.Now)] });
         return Task.FromResult<ActionReply?>(new ActionReply("Done."));
     }
 }

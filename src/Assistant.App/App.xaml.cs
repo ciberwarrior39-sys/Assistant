@@ -589,7 +589,10 @@ public partial class App : Application
             },
             ownWindow: () => new WindowInteropHelper(character).EnsureHandle(),
             backups: backups,
-            files: fileSearch);
+            files: fileSearch,
+            changeLog: new Assistant.Core.Actions.FileChangeLog(Path.Combine(data.Root, "file-changes.json")),
+            askBeforeFileChanges: () => !config.FileChangesWithoutAsking,
+            dataFolder: data.Root);
 
         // Help with selected text: mark text anywhere, right-click the character. Read through Windows' accessibility
         // interface (or the last copied text), shown on a card; nothing is sent anywhere until the user picks a cloud option.

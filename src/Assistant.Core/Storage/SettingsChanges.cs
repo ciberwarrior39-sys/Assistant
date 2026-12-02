@@ -25,7 +25,7 @@ public static class SettingsChanges
         nameof(AppConfig.BackupDestination), nameof(AppConfig.BackupFolders), nameof(AppConfig.BackupAuto),
         nameof(AppConfig.StartWithWindows), nameof(AppConfig.QuitForRiotGames), nameof(AppConfig.UpdateMode),
         nameof(AppConfig.SearchEngine), nameof(AppConfig.ActivityLogging), nameof(AppConfig.GameModeEnabled),
-        nameof(AppConfig.HandRaiseEnabled), nameof(AppConfig.ScreensaverEnabled), nameof(AppConfig.ScreensaverMinutesBeforeScreenOff),
+        nameof(AppConfig.HandRaiseEnabled), nameof(AppConfig.FileChangesWithoutAsking), nameof(AppConfig.ScreensaverEnabled), nameof(AppConfig.ScreensaverMinutesBeforeScreenOff),
         nameof(AppConfig.GroqApiKey), nameof(AppConfig.OpenRouterApiKey),
         nameof(AppConfig.CloudWebSearch), nameof(AppConfig.CloudKnowsAboutMe), nameof(AppConfig.CloudTopicHints),
     ];
