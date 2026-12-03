@@ -232,7 +232,9 @@ finds files on your computer, and optional free cloud chat handles conversation.
   Windows', programs' and the app's own folders, hidden folders, drives and main folders are never touched. Before
   unzipping, Windows Security scans the zip and the names inside are checked: a threat, paths outside the folder or a
   zip bomb stop it, and programs inside are named, with a card even in automatic mode. Unzipped files keep Windows'
-  "from the internet" mark. Word, Excel and PowerPoint files use Office's own templates, so they need Office.
+  "from the internet" mark. Word, Excel and PowerPoint files are
+  empty ones that come with the app (`src\Assistant.App\Blank`, made with python-docx, openpyxl and python-pptx), so
+  they need no Office; other types use Windows' own "New" templates.
 - **Show me where to click** (English and Bulgarian): "where is the save button?", "I can't find the share button",
   "where do I click to change the font?", "how do I make the text bigger in this app?" (`къде е бутонът за запазване?`,
   `покажи ми къде да натисна, за да сменя шрифта`). The app reads the controls of the window you were using through

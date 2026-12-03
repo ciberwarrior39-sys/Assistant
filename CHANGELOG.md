@@ -4,6 +4,9 @@ The newest version is first. The app shows this in Settings > What's new, and ea
 Each version starts with a line "## <version> (<month> <year>)", and each change is one line starting with "- ".
 The first three lines of a version are the highlights shown after an update.
 
+## 0.9.3 (in progress)
+- **Word, Excel and PowerPoint files without Office:** "create a Word document called Essay", "make an Excel spreadsheet called Budget", "create a PowerPoint called Talk" now make a real empty file even when Office isn't installed; it opens in Office, LibreOffice or any other program for them. No name needed: "create an empty spreadsheet" or "make a new folder on the desktop" makes "New spreadsheet.xlsx" or "New folder", like Windows does.
+
 ## 0.9.2 (December 2026)
 - **Moving, renaming and making files:** "move my CV to Documents", "rename it to CV 2026", "make a folder called School on the desktop", "create a Word document called Essay" (and in Bulgarian), also on a file just found ("move the second one to the USB"). Each change shows a card first (or, with Settings > Features > "Automatic", is done right away), never overwrites anything (a taken name becomes "name (2)"), and has an Undo button; "undo that" works for 7 days, also after a restart. Windows', programs' and the assistant's own folders, hidden folders and whole drives are never touched. Word, Excel and PowerPoint files need Office installed.
 - **Export the to-do list:** "export my to-do list to the desktop", "save my to-do list in daskalo" (or „запази списъка със задачи на работния плот") makes a "To-do list.txt" there, open items first, with the same card and Undo as other new files.

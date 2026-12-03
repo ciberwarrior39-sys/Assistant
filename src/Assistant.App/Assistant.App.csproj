@@ -30,6 +30,9 @@
   <!-- What's new in each version: Settings > What's new and the card after an update (also each release's notes). -->
   <ItemGroup>
     <EmbeddedResource Include="..\..\CHANGELOG.md" LogicalName="CHANGELOG.md" />
+    <!-- Empty Word, Excel and PowerPoint files (made with python-docx, openpyxl and python-pptx), so "create a Word
+         document" works without Office. -->
+    <EmbeddedResource Include="Blank\blank.*" LogicalName="%(Filename)%(Extension)" />
   </ItemGroup>
 
   <!-- The app's own wake word model, once trained (docs\wake-word-training.md). Without it "Hey Jarvis" is used. -->

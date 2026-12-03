@@ -645,6 +645,16 @@ static class Program
                   && ActionParser.Parse("create a word document called Essay") is NewItemRequest { Name: "Essay.docx", Where: "", Folder: false }
                   && ActionParser.Parse("create a file called notes.md") is NewItemRequest { Name: "notes.md" }
                   && ActionParser.Parse("създай папка Училище на работния плот") is NewItemRequest { Name: "Училище", Folder: true });
+            Check("no name: \"create an empty spreadsheet\", \"make a new document on the desktop\", \"създай празна таблица\", \"create a new folder\" get one; \"make a presentation about dinosaurs\" isn't a file",
+                  ActionParser.Parse("Create an empty spreadsheet") is NewItemRequest { Name: "New spreadsheet.xlsx", Where: "", Folder: false }
+                  && ActionParser.Parse("create an empty document") is NewItemRequest { Name: "New document.docx" }
+                  && ActionParser.Parse("make a new document on the desktop") is NewItemRequest { Name: "New document.docx", Where: "the desktop" }
+                  && ActionParser.Parse("create a blank powerpoint presentation in daskalo") is NewItemRequest { Name: "New presentation.pptx", Where: "daskalo" }
+                  && ActionParser.Parse("създай празна таблица") is NewItemRequest { Name: "Нова таблица.xlsx" }
+                  && ActionParser.Parse("create a new folder on the desktop") is NewItemRequest { Name: "New folder", Where: "the desktop", Folder: true }
+                  && ActionParser.Parse("създай папка на работния плот") is NewItemRequest { Name: "Нова папка", Where: "работния плот", Folder: true }
+                  && ActionParser.Parse("create a document called Essay") is NewItemRequest { Name: "Essay.docx" }
+                  && ActionParser.Parse("make a presentation about dinosaurs") is not NewItemRequest);
             Check("\"create a folder on my desktop and name it Test\": the name is Test",
                   ActionParser.Parse("Create a folder on my desktop and name it Test.") is NewItemRequest { Name: "Test", Where: "my desktop", Folder: true }
                   && ActionParser.Parse("make a new folder and call it School") is NewItemRequest { Name: "School", Where: "" }

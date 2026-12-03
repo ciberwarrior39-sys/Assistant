@@ -80,7 +80,7 @@ public sealed partial class WindowsActions
         if (FilePlaces.CleanName(item.Name) is not { } name)
             return new ActionReply($"\"{item.Name}\" can't be a name in Windows (no \\ / : * ? \" < > |). Try another one.");
         if (!item.Folder && item.Content is null && NewFileContent(Path.GetExtension(name)) is null)
-            return new ActionReply($"I can't make a new {Path.GetExtension(name)} file: the program for it (such as Microsoft Office) isn't installed. A text file works: \"create a text file called {Path.GetFileNameWithoutExtension(name)}\".");
+            return new ActionReply($"I can't make a new {Path.GetExtension(name)} file: no program on this PC makes empty ones. Word, Excel, PowerPoint and text files work: \"create a text file called {Path.GetFileNameWithoutExtension(name)}\".");
         List<string> places = [Environment.GetFolderPath(Environment.SpecialFolder.Desktop)]; // no place said: the desktop
         if (item.Where.Length > 0)
         {
@@ -482,6 +482,18 @@ public sealed partial class WindowsActions
     static byte[]? NewFileContent(string extension)
     {
         if (extension.ToLowerInvariant() is ".txt" or ".md" or ".csv" or ".json") return [];
+        // The app's own empty Word, Excel and PowerPoint files: they open in Office, LibreOffice or anything else, and
+        // need nothing installed (Office's own "New" makes an empty .docx that only Word can open).
+        if (extension.ToLowerInvariant() is ".docx" or ".xlsx" or ".pptx"
+            && typeof(WindowsActions).Assembly.GetManifestResourceStream("blank" + extension.ToLowerInvariant()) is { } blank)
+        {
+            using (blank)
+            {
+                using var bytes = new MemoryStream();
+                blank.CopyTo(bytes);
+                return bytes.ToArray();
+            }
+        }
         try
         {
             using RegistryKey? type = Registry.ClassesRoot.OpenSubKey(extension);

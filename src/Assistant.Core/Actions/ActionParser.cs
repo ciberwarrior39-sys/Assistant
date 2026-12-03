@@ -473,7 +473,9 @@ public static partial class ActionParser
         if (Find(text, RenameTo) is { } rename) return new RenameRequest(rename.Groups["what"].Value.Trim(), rename.Groups["name"].Value.Trim());
         // "Make a new folder, on my desktop and name it Dragan": commas are just pauses here.
         string loose = Commas().Replace(text, " ");
-        if (Find(loose, NewFolder) is { } folder) return new NewItemRequest(folder.Groups["name"].Value.Trim(), folder.Groups["where"].Value.Trim(), Folder: true);
+        if (Find(loose, NewFolder) is { } folder)
+            return new NewItemRequest(folder.Groups["name"].Value.Trim() is { Length: > 0 } folderName ? folderName : folder.Value.Contains("папка", StringComparison.OrdinalIgnoreCase) ? "Нова папка" : "New folder",
+                                      folder.Groups["where"].Value.Trim(), Folder: true);
         if (Find(text, ShortcutTo) is { } shortcut) return new LinkRequest(shortcut.Groups["what"].Value.Trim(), shortcut.Groups["where"].Value.Trim());
         if (Find(text, UnzipIt) is { } unzip) return new ZipRequest(unzip.Groups["what"].Value.Trim(), Unzip: true, Where: unzip.Groups["where"].Value.Trim());
         if (Find(text, ZipIt) is { } zip) return new ZipRequest(zip.Groups["what"].Value.Trim(), Unzip: false);
@@ -484,6 +486,17 @@ public static partial class ActionParser
             : kind.Contains("excel") || kind.Contains("ексел") || kind.Contains("spreadsheet") || kind.Contains("таблица") ? ".xlsx"
             : kind.Contains("powerpoint") || kind.Contains("presentation") || kind.Contains("презентация") ? ".pptx"
             : kind.Contains("markdown") ? ".md" : ".txt";
+        if (name.Length == 0) // no name said: "New spreadsheet", or "Нова таблица" when asked in Bulgarian
+        {
+            bool bulgarian = kind.Any(letter => letter is >= 'а' and <= 'я');
+            name = extension switch
+            {
+                ".docx" => bulgarian ? "Нов документ" : "New document",
+                ".xlsx" => bulgarian ? "Нова таблица" : "New spreadsheet",
+                ".pptx" => bulgarian ? "Нова презентация" : "New presentation",
+                _ => bulgarian ? "Нов файл" : "New text file",
+            };
+        }
         // "notes.md" says its own type; "shopping list" gets the one asked for.
         if (!(kind is "file" or "файл" && System.IO.Path.HasExtension(name))) name += extension;
         return new NewItemRequest(name, file.Groups["where"].Value.Trim(), Folder: false);
@@ -552,6 +565,9 @@ public static partial class ActionParser
 
     static readonly Regex[] NewFolder =
     [
+        // No name ("create a new folder on the desktop"): "New folder", like Windows.
+        new($@"^{Polite}(?:make|create|add)\s+(?:a\s+|an\s+)?(?:(?:new|empty)\s+)*folder(?:\s+(?:on|in|at)\s+(?!.*\b(?:called|named|call|name)\b)(?<where>.+))?$", Options),
+        new(@"^(?:направи|създай)\s+(?:(?:нова|празна)\s+)*папка(?:\s+(?:на|в|във)\s+(?!.*(?:кръсти|наречи|именувай|с\s+име|наречена))(?<where>.+))?$", Options),
         // "create a folder on my desktop and name it Test": the place first, the name after "call/name it".
         new($@"^{Polite}(?:make|create|add)\s+(?:a\s+)?(?:new\s+)?folder(?:\s+(?:\p{{L}}{{1,4}}\s+)?(?!and\s)(?<where>.+?))?\s+(?:and\s+)?(?:call|name)\s+it\s+(?<name>.+)$", Options),
         new(@"^(?:направи|създай)\s+(?:нова\s+)?папка(?:\s+(?:\p{L}{1,3}\s+)?(?!(?:и|я|го)\s)(?<where>.+?))?\s+(?:и\s+)?(?:я\s+)?(?:кръсти|наречи|именувай)(?:\s+я)?\s+(?<name>.+)$", Options),
@@ -561,10 +577,13 @@ public static partial class ActionParser
 
     static readonly Regex[] NewFile =
     [
-        new($@"^{Polite}(?:make|create|add)\s+(?:a\s+|an\s+)?(?:new\s+)?(?<kind>text\s+(?:file|document)|word\s+(?:document|file)|document|excel\s+(?:file|sheet|spreadsheet|workbook)|spreadsheet|powerpoint(?:\s+(?:file|presentation))?|presentation|markdown\s+file|file)(?:\s+(?:\p{{L}}{{1,4}}\s+)?(?!and\s)(?<where>.+?))?\s+(?:and\s+)?(?:call|name)\s+it\s+(?<name>.+)$", Options),
-        new(@"^(?:направи|създай)\s+(?:нов\s+|нова\s+)?(?<kind>текстов\s+(?:файл|документ)|уърд\s+документ|документ|ексел\s+(?:файл|таблица)|таблица|презентация|файл)(?:\s+(?:\p{L}{1,3}\s+)?(?!(?:и|я|го)\s)(?<where>.+?))?\s+(?:и\s+)?(?:го\s+|я\s+)?(?:кръсти|наречи|именувай)(?:\s+(?:го|я))?\s+(?<name>.+)$", Options),
-        new($@"^{Polite}(?:make|create|add)\s+(?:a\s+|an\s+)?(?:new\s+)?(?<kind>text\s+(?:file|document)|word\s+(?:document|file)|document|excel\s+(?:file|sheet|spreadsheet|workbook)|spreadsheet|powerpoint(?:\s+(?:file|presentation))?|presentation|markdown\s+file|file)\s+(?:called\s+|named\s+)?(?!(?:of|about|for|from|with)\s)(?<name>.+?)(?:\s+(?:on|in|at)\s+(?<where>.+))?$", Options),
-        new(@"^(?:направи|създай)\s+(?:нов\s+|нова\s+)?(?<kind>текстов\s+(?:файл|документ)|уърд\s+документ|документ|ексел\s+(?:файл|таблица)|таблица|презентация|файл)\s+(?:с\s+име\s+|наречен[ао]?\s+)?(?!(?:за|от|с)\s)(?<name>.+?)(?:\s+(?:на|в|във)\s+(?<where>.+))?$", Options),
+        // No name ("create an empty spreadsheet", "make a new document on the desktop"): it gets one, like Windows' "New".
+        new($@"^{Polite}(?:make|create|add)\s+(?:a\s+|an\s+)?(?:(?:new|empty|blank)\s+)*(?<kind>text\s+(?:file|document)|word\s+(?:document|file)|document|excel\s+(?:file|sheet|spreadsheet|workbook)|spreadsheet|powerpoint(?:\s+(?:file|presentation))?|presentation|markdown\s+file|file)(?:\s+(?:on|in|at)\s+(?!.*\b(?:called|named|call|name)\b)(?<where>.+))?$", Options),
+        new(@"^(?:направи|създай)\s+(?:(?:нов|нова|празен|празна)\s+)*(?<kind>текстов\s+(?:файл|документ)|уърд\s+документ|документ|ексел\s+(?:файл|таблица)|таблица|презентация|файл)(?:\s+(?:на|в|във)\s+(?!.*(?:кръсти|наречи|именувай|с\s+име|наречен))(?<where>.+))?$", Options),
+        new($@"^{Polite}(?:make|create|add)\s+(?:a\s+|an\s+)?(?:(?:new|empty|blank)\s+)*(?<kind>text\s+(?:file|document)|word\s+(?:document|file)|document|excel\s+(?:file|sheet|spreadsheet|workbook)|spreadsheet|powerpoint(?:\s+(?:file|presentation))?|presentation|markdown\s+file|file)(?:\s+(?:\p{{L}}{{1,4}}\s+)?(?!and\s)(?<where>.+?))?\s+(?:and\s+)?(?:call|name)\s+it\s+(?<name>.+)$", Options),
+        new(@"^(?:направи|създай)\s+(?:(?:нов|нова|празен|празна)\s+)*(?<kind>текстов\s+(?:файл|документ)|уърд\s+документ|документ|ексел\s+(?:файл|таблица)|таблица|презентация|файл)(?:\s+(?:\p{L}{1,3}\s+)?(?!(?:и|я|го)\s)(?<where>.+?))?\s+(?:и\s+)?(?:го\s+|я\s+)?(?:кръсти|наречи|именувай)(?:\s+(?:го|я))?\s+(?<name>.+)$", Options),
+        new($@"^{Polite}(?:make|create|add)\s+(?:a\s+|an\s+)?(?:(?:new|empty|blank)\s+)*(?<kind>text\s+(?:file|document)|word\s+(?:document|file)|document|excel\s+(?:file|sheet|spreadsheet|workbook)|spreadsheet|powerpoint(?:\s+(?:file|presentation))?|presentation|markdown\s+file|file)\s+(?:called\s+|named\s+)?(?!(?:of|about|for|from|with)\s)(?<name>.+?)(?:\s+(?:on|in|at)\s+(?<where>.+))?$", Options),
+        new(@"^(?:направи|създай)\s+(?:(?:нов|нова|празен|празна)\s+)*(?<kind>текстов\s+(?:файл|документ)|уърд\s+документ|документ|ексел\s+(?:файл|таблица)|таблица|презентация|файл)\s+(?:с\s+име\s+|наречен[ао]?\s+)?(?!(?:за|от|с)\s)(?<name>.+?)(?:\s+(?:на|в|във)\s+(?<where>.+))?$", Options),
     ];
 
     [GeneratedRegex(@"\s*,\s*")]
