@@ -8,6 +8,7 @@ using Assistant.Core.Guide;
 using Assistant.Core.Knowledge;
 using Assistant.Core.Llm;
 using Assistant.Core.Mail;
+using Assistant.Core.Notifications;
 using Assistant.Core.Memory;
 using Assistant.Core.Organizer;
 using Assistant.Core.Search;
@@ -359,6 +360,13 @@ public sealed partial class AssistantService
             MarkPrivate("calendar");
             return Finish(await CalendarAnswers.AnswerAsync(calendarAsk, Agenda, DateTime.Now, ct), files, notes, 0, "local");
         }
+        if (Notices is not null && NotificationAnswers.Parse(userText) is { } noticeApp)
+        {
+            MarkPrivate("notifications");
+            (IReadOnlyList<Notice> notices, string? noticeProblem) = await Notices.ReadAsync(ct);
+            DiagnosticLog.Info($"Notifications: {notices.Count} read{(noticeProblem is null ? "" : ", couldn't read")}"); // counts, never the text
+            return Finish(NotificationAnswers.Answer(notices, noticeApp, noticeProblem, DateTime.Now), files, notes, 0, "local");
+        }
         // "Did Ivan reply?" names no mail: it is only about the inbox when one is connected.
         if (Inbox is not null && MailAnswers.Parse(userText, Inbox.Accounts) is { } mailAsk && (mailAsk.Explicit || Inbox.Connected))
         {
@@ -553,8 +561,9 @@ public sealed partial class AssistantService
             (CloudReply? direct, LookedUp? facts) = await AskCloudForChatAsync(ct);
             if (direct is not null) return FinishCloud(direct, facts, files, notes, 0);
 
-            // A factual question: the small offline model would only guess, and a confident wrong answer is worse than none.
-            if (QuestionKind.IsQuestion(userText))
+            // A question about facts: the small offline model would only guess, and a confident wrong answer is worse than
+            // none. Chat ("do you like cats?", "tell me a joke", "what should I cook?") still gets the local model.
+            if (QuestionKind.LooksUpFacts(userText))
             {
                 DiagnosticLog.Info("Cloud unavailable for a factual question; not guessing");
                 route = "no_answer";
@@ -876,6 +885,9 @@ public sealed partial class AssistantService
 
     /// <summary>The user's inbox, read-only. Null: the feature isn't there.</summary>
     public IMailbox? Inbox { get; set; }
+
+    /// <summary>Other apps' notifications (Discord, Viber…), read from Windows when asked. Null: not on this PC.</summary>
+    public INoticeSource? Notices { get; set; }
 
     // ---- Follow-ups -------------------------------------------------------------------------------------------------
 

@@ -8,6 +8,8 @@
     <UseWindowsForms>true</UseWindowsForms>
     <RootNamespace>Assistant.App</RootNamespace>
     <AssemblyName>Assistant</AssemblyName>
+    <!-- Windows' own APIs (the notification listener for Discord, Viber… notifications) need the Windows version here. -->
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
     <!-- Velopack must run before WPF starts, so Main is written by hand in App.xaml.cs. -->
     <StartupObject>Assistant.App.App</StartupObject>
     <!-- Set by build-release.ps1 for each release. -->

@@ -5,6 +5,8 @@ Each version starts with a line "## <version> (<month> <year>)", and each change
 The first three lines of a version are the highlights shown after an update.
 
 ## 0.9.3 (in progress)
+- **Notifications from your apps:** "any notifications?", "any new Discord messages?", "what did I get on Viber?" (or „имам ли известия?") list what Discord, Viber, WhatsApp and the rest showed, read from Windows on this PC after you allow it once. New ones also pop up in a speech bubble next to the character, on whichever side has room (not during games), and can be read out loud in the assistant's voice (Settings > Voice > "Read new notifications out loud"). What they say never goes to the cloud.
+- **Chatting without internet:** when cloud chat can't be reached, only questions about facts ("who wrote…?") get "I won't guess"; ordinary chat ("do you like cats?", "tell me a joke", "what should I cook?") is answered by the local model.
 - **Word, Excel and PowerPoint files without Office:** "create a Word document called Essay", "make an Excel spreadsheet called Budget", "create a PowerPoint called Talk" now make a real empty file even when Office isn't installed; it opens in Office, LibreOffice or any other program for them. No name needed: "create an empty spreadsheet" or "make a new folder on the desktop" makes "New spreadsheet.xlsx" or "New folder", like Windows does.
 
 ## 0.9.2 (December 2026)

@@ -202,7 +202,14 @@ local>cloud+lookup | what do you know about black holes?
 quick_answer | flip a coin
 memory | Who is Kris?
 no_answer | Who wrote "Под игото"?
+no_answer | When did World War I start?
 local | hi
+local | how are you feeling today?
+local | do you like cats?
+local | what do you think about pineapple on pizza?
+local | tell me a joke
+local | what should I cook tonight?
+local | как си днес?
 
 @ no-cloud
 memory | Who is Kris?

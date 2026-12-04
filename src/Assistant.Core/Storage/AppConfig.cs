@@ -116,6 +116,8 @@ public sealed class AppConfig
     // Moving, renaming and making files from the chat: false (manual) shows a card to confirm each one first; true
     // (automatic) does it right away. Either way there's an Undo button, for 7 days.
     public bool FileChangesWithoutAsking { get; set; }
+    // New notifications from other apps (Discord, Viber…) said out loud in the assistant's voice, besides its note.
+    public bool ReadNotificationsAloud { get; set; }
     public int SearchLoopTrips { get; set; } = 3;
     public int StuckSwitches { get; set; } = 10;
 

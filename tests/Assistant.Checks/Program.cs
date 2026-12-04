@@ -12,6 +12,7 @@ using Assistant.Core.Knowledge;
 using Assistant.Core.Llm;
 using Assistant.Core.Mail;
 using Assistant.Core.Memory;
+using Assistant.Core.Notifications;
 using Assistant.Core.Organizer;
 using Assistant.Core.Search;
 using Assistant.Core.Setup;
@@ -833,6 +834,25 @@ static class Program
 
             // Mail.
             Check("\"any new emails?\" is about unread mail", MailAnswers.Parse("Any new emails?") is { From: "", Explicit: true });
+            Check("notifications: \"any notifications?\", \"any new Discord messages?\", \"what did I get on Viber?\", \"имам ли известия?\"; not \"open Discord\" or \"send a message on Viber\"",
+                  NotificationAnswers.Parse("Any notifications?") == "" && NotificationAnswers.Parse("show my discord notifications") == "Discord"
+                  && NotificationAnswers.Parse("any new Discord messages?") == "Discord" && NotificationAnswers.Parse("what did I get on Viber?") == "Viber"
+                  && NotificationAnswers.Parse("имам ли известия?") == "" && NotificationAnswers.Parse("нови съобщения във вайбър?") == "Viber"
+                  && NotificationAnswers.Parse("open Discord") is null && NotificationAnswers.Parse("send a message on Viber") is null
+                  && NotificationAnswers.Parse("how do I turn off Discord notifications?") is null && NotificationAnswers.Parse("discord is lagging") is null
+                  && NotificationAnswers.Parse("any new emails?") is null);
+            {
+                var evening = new DateTime(2026, 12, 3, 18, 0, 0);
+                Notice[] notices = [new("Discord", "Ivan", "hey, you on?", evening.AddMinutes(-5)), new("Viber", "Mom", "Dinner at 7", evening.AddMinutes(-30)),
+                                    new("Discord", "Maria", new string('x', 200), evening.AddDays(-1))];
+                string discord = NotificationAnswers.Answer(notices, "Discord", null, evening);
+                Check("notifications are listed newest first, one app or all, long ones cut, and say why when they can't be read",
+                      discord.StartsWith("2 notifications:") && discord.Contains("• Discord, 17:55 – Ivan: hey, you on?") && !discord.Contains("Mom")
+                      && discord.Contains("…") && discord.IndexOf("Ivan", StringComparison.Ordinal) < discord.IndexOf("Maria", StringComparison.Ordinal)
+                      && NotificationAnswers.Answer(notices, "", null, evening).StartsWith("3 notifications:")
+                      && NotificationAnswers.Answer(notices, "Telegram", null, evening) == "No notifications from Telegram right now."
+                      && NotificationAnswers.Answer([], "", "Windows doesn't allow it.", evening) == "I can't read your notifications: Windows doesn't allow it.");
+            }
             Check("\"did Ivan reply?\" names someone", MailAnswers.Parse("did Ivan reply?") is { From: "Ivan", Explicit: false });
             Check("\"emails from the bank\"", MailAnswers.Parse("any emails from the bank?") is { From: "the bank", Explicit: true });
             Check("Bulgarian: \"писа ли ми Иван?\"", MailAnswers.Parse("писа ли ми Иван?") is { From: "Иван" });

@@ -846,6 +846,11 @@ public sealed class SettingsWindow : Window
         test.Click += (_, _) => host.TestVoice("Hi! This is how I sound.");
         panel.Children.Add(test);
 
+        panel.Children.Add(Heading("Notifications"));
+        panel.Children.Add(Check("Read new notifications out loud (Discord, Viber…)", edited.ReadNotificationsAloud,
+            value => edited.ReadNotificationsAloud = value));
+        panel.Children.Add(Hint("In the voice above, even when voice chat is off. Not during games. Only on this PC; nothing is sent anywhere."));
+
         panel.Children.Add(Heading("Push-to-talk keys"));
         panel.Children.Add(Hint("Click the box, then press the keys together (at least one of Ctrl, Alt, Shift or Win)."));
         var keys = new TextBox { Width = 200, Text = edited.PushToTalkKey, IsReadOnly = true, HorizontalAlignment = HorizontalAlignment.Left, Cursor = Cursors.Hand };

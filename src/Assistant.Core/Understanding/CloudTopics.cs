@@ -12,6 +12,7 @@ public static class CloudTopics
     {
         ["calendar"] = "their calendar",
         ["mail"] = "their email",
+        ["notifications"] = "notifications from their apps (Discord, Viber…)",
         ["search_files"] = "files and folders on their PC",
         ["open_file"] = "files and folders on their PC",
         ["describe_files"] = "files and folders on their PC",

@@ -387,6 +387,8 @@ public partial class App : Application
         assistant.Inbox = new Assistant.Core.Mail.ImapMailbox(() => config.MailAccounts
             .Select(account => new Assistant.Core.Mail.MailAccountSettings(account.Name, account.Address, account.Password, account.Server))
             .ToList());
+        var notices = new WindowsNotices();
+        assistant.Notices = notices;
         var routines = new RoutineStore(Path.Combine(data.Root, "routines.json"));
         assistant.Routines = routines;
         var routineTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(30) };
@@ -663,6 +665,32 @@ public partial class App : Application
             if (voice is not null) voice.Announce(text);
             else System.Media.SystemSounds.Exclamation.Play();
         };
+
+        // New notifications from other apps (Discord, Viber…) in the character's note, once reading them is allowed. Not
+        // while a game runs or the character is hidden; "any notifications?" still lists them afterwards.
+        var noticeTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
+        bool checkingNotices = false;
+        noticeTimer.Tick += async (_, _) =>
+        {
+            if (checkingNotices) return;
+            checkingNotices = true;
+            IReadOnlyList<Assistant.Core.Notifications.Notice> fresh = await notices.CheckForNewAsync();
+            checkingNotices = false;
+            if (fresh.Count == 0 || gaming || !character.IsVisible) return;
+            string note = Assistant.Core.Notifications.NotificationAnswers.Line(fresh[0], DateTime.Now) + (fresh.Count > 1 ? $" (+{fresh.Count - 1} more)" : "");
+            character.ShowNote(note, TimeSpan.FromSeconds(10), character.OpenChat);
+            if (config.ReadNotificationsAloud)
+            {
+                // "Discord. Ivan: hey, you on?", in the voice chosen in Settings (voice chat on or off).
+                var newest = fresh[0];
+                string spoken = $"{newest.App}. {newest.Title}{(newest.Text.Length > 0 ? ": " + newest.Text : "")}";
+                if (spoken.Length > 200) spoken = spoken[..200];
+                if (fresh.Count > 1) spoken += $". And {fresh.Count - 1} more.";
+                if (voice is not null) voice.Announce(spoken);
+                else (testSpeaker ??= new Speaker(config.VoiceName, config.VoiceRate, piper)).Speak(spoken);
+            }
+        };
+        noticeTimer.Start();
 
         // Reminders that fell due while the app was closed (PC off, or closed for a Riot game): said once, at start.
         if (reminders.TakeMissed() is { } missedText)

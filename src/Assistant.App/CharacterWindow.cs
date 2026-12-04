@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
@@ -34,8 +35,17 @@ public sealed class CharacterWindow : Window
     readonly Grid stage; // holds the look's figure and carries the bounce and wobble
     readonly TranslateTransform bob = new();
     readonly RotateTransform tilt = new();
-    readonly TextBlock badgeText = new() { Foreground = Brushes.White, FontSize = 11, FontWeight = FontWeights.SemiBold };
-    readonly Border badge;
+    // The label and notes: a speech bubble next to the figure, on whichever side has room on the screen, its tail
+    // pointing at the figure. Two lines at most, then "…". Its own little window (a popup), so it can sit outside this one.
+    readonly TextBlock badgeText = new()
+    {
+        Foreground = new SolidColorBrush(Color.FromRgb(0x22, 0x22, 0x28)), FontSize = 11.5, FontWeight = FontWeights.SemiBold,
+        TextWrapping = TextWrapping.Wrap, TextTrimming = TextTrimming.CharacterEllipsis, TextAlignment = TextAlignment.Center,
+        LineStackingStrategy = LineStackingStrategy.BlockLineHeight, LineHeight = 15, MaxHeight = 30, MaxWidth = BaseWidth - 24,
+    };
+    readonly DockPanel badge;
+    readonly System.Windows.Shapes.Polygon tail;
+    readonly Popup notePopup;
     readonly DispatcherTimer unhide = new();
     readonly ScaleTransform size = new(1, 1);
 
@@ -122,21 +132,34 @@ public sealed class CharacterWindow : Window
         stage.Children.Add(look.Figure);
         stage.Children.Add(effects);
 
-        badge = new Border
+        var bubbleFill = new SolidColorBrush(Color.FromRgb(0xFA, 0xFA, 0xFC));
+        badge = new DockPanel
         {
-            Background = new SolidColorBrush(Color.FromArgb(0xCC, 0x20, 0x20, 0x20)),
-            CornerRadius = new CornerRadius(6),
-            Padding = new Thickness(6, 2, 6, 2),
-            Margin = new Thickness(0, 6, 0, 0),
-            HorizontalAlignment = HorizontalAlignment.Center,
-            Child = badgeText,
-            Visibility = Visibility.Hidden,
+            Margin = new Thickness(6), // room for the shadow
+            LayoutTransform = size,
+            Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 8, ShadowDepth = 1, Opacity = 0.35 },
         };
+        tail = new System.Windows.Shapes.Polygon { Fill = bubbleFill };
+        badge.Children.Add(tail);
+        badge.Children.Add(new Border { Background = bubbleFill, CornerRadius = new CornerRadius(10), Padding = new Thickness(9, 4, 9, 4), Child = badgeText });
+        notePopup = new Popup { AllowsTransparency = true, PlacementTarget = stage, StaysOpen = true, Focusable = false, Child = badge };
 
         var layout = new StackPanel { VerticalAlignment = VerticalAlignment.Bottom, LayoutTransform = size };
         layout.Children.Add(stage);
-        layout.Children.Add(badge);
         Content = layout;
+        // The bubble goes with the character: hidden with it, and moved when it's dragged or walks.
+        IsVisibleChanged += (_, _) =>
+        {
+            if (!IsVisible) notePopup.IsOpen = false;
+        };
+        LocationChanged += (_, _) =>
+        {
+            if (notePopup.IsOpen) PlaceNote();
+        };
+        bubble.IsVisibleChanged += (_, _) =>
+        {
+            if (IsVisible) UpdateNote();
+        };
 
         MouseLeftButtonDown += OnLeftButtonDown;
         // A note with something to show ("download done: …") opens it when its label is clicked.
@@ -733,6 +756,53 @@ public sealed class CharacterWindow : Window
         return result;
     }
 
+    // The note, or else the mood's label, in the bubble; none while the chat is open, so it's never over it.
+    void UpdateNote()
+    {
+        string label = note ?? Look(mood.Current).Label;
+        badgeText.Text = label;
+        badge.Cursor = noteClick is null ? null : Cursors.Hand;
+        bool show = label.Length > 0 && !bubble.IsVisible;
+        if (show) PlaceNote();
+        notePopup.IsOpen = show;
+    }
+
+    // The side with room on this screen: under the figure, else above it, else beside it toward the wider side. The
+    // tail turns to point at the figure.
+    void PlaceNote()
+    {
+        badge.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        Size need = badge.DesiredSize;
+        Point corner = stage.TranslatePoint(new Point(0, 0), this);
+        var figure = new Rect(Left + corner.X, Top + corner.Y, stage.ActualWidth * size.ScaleX, stage.ActualHeight * size.ScaleY);
+        Rect area = Screens.WorkAreaOf(new Rect(Left, Top, Width, Height));
+
+        Dock side = area.Bottom - figure.Bottom >= need.Height ? Dock.Top        // bubble below, tail up
+                  : figure.Top - area.Top >= need.Height ? Dock.Bottom           // bubble above, tail down
+                  : area.Right - figure.Right >= figure.Left - area.Left ? Dock.Left // bubble to the right, tail left
+                  : Dock.Right;                                                  // bubble to the left, tail right
+        DockPanel.SetDock(tail, side);
+        (tail.Points, tail.Margin, notePopup.Placement) = side switch
+        {
+            Dock.Top => (new PointCollection { new Point(0, 8), new Point(8, 0), new Point(16, 8) }, new Thickness(0, 0, 0, -1), PlacementMode.Bottom),
+            Dock.Bottom => (new PointCollection { new Point(0, 0), new Point(8, 8), new Point(16, 0) }, new Thickness(0, -1, 0, 0), PlacementMode.Top),
+            Dock.Left => (new PointCollection { new Point(8, 0), new Point(0, 8), new Point(8, 16) }, new Thickness(0, 0, -1, 0), PlacementMode.Right),
+            _ => (new PointCollection { new Point(0, 0), new Point(8, 8), new Point(0, 16) }, new Thickness(-1, 0, 0, 0), PlacementMode.Left),
+        };
+        tail.HorizontalAlignment = HorizontalAlignment.Center;
+        tail.VerticalAlignment = VerticalAlignment.Center;
+
+        // Centred on the figure (the popup lines up with its left or top edge by itself); Windows keeps it on screen.
+        badge.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        need = badge.DesiredSize;
+        bool vertical = side is Dock.Top or Dock.Bottom;
+        notePopup.HorizontalOffset = vertical ? (figure.Width - need.Width) / 2 : 0;
+        notePopup.VerticalOffset = vertical ? 0 : (figure.Height - need.Height) / 2;
+        // An open popup only moves when an offset changes, so nudge it (after a drag, the offsets can be the same).
+        notePopup.HorizontalOffset += 0.01;
+        notePopup.HorizontalOffset -= 0.01;
+    }
+
     void ApplyMood(Mood current)
     {
         if (!IsVisible) return; // hidden: no animations, nothing to draw
@@ -740,10 +810,7 @@ public sealed class CharacterWindow : Window
         MoodLook shown = Look(current);
         look.Apply(current, shown, appearance.CalmAnimations, colorOverride is not null);
 
-        string label = note ?? shown.Label;
-        badgeText.Text = label;
-        badge.Visibility = label.Length > 0 ? Visibility.Visible : Visibility.Hidden;
-        badge.Cursor = noteClick is null ? null : Cursors.Hand;
+        UpdateNote();
 
         // Custom animations move by themselves; bouncing them too would look wrong.
         // Lite keeps the drawn characters still while idle or asleep, so they cost nothing then.
