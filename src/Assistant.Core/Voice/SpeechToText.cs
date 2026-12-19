@@ -75,11 +75,16 @@ public sealed partial class SpeechToText : IDisposable
             WhisperFactory loaded = factory ??= WhisperFactory.FromPath(ModelPath); // kept loaded for a follow-up question
             return await Task.Run(async () =>
             {
-                await using WhisperProcessor processor = loaded.CreateBuilder().WithLanguage(language).Build();
-                var text = new StringBuilder();
-                await foreach (var segment in processor.ProcessAsync(wav, ct))
-                    text.Append(segment.Text);
-                return Clean(text.ToString());
+                (string text, string? heard) = await RunAsync(loaded, wav, language, ct);
+                // "English and Bulgarian": Whisper guesses among ~99 languages and now and then hears Bulgarian as
+                // Portuguese or Spanish. Only those two are spoken here, so anything it calls neither is Bulgarian.
+                if (language == "auto" && heard is not null and not "en" and not "bg" && wav.CanSeek)
+                {
+                    DiagnosticLog.Info($"Heard as \"{heard}\"; listening again as Bulgarian");
+                    wav.Position = 0;
+                    (text, _) = await RunAsync(loaded, wav, "bg", ct);
+                }
+                return text;
             }, ct);
         }
         finally
@@ -87,6 +92,20 @@ public sealed partial class SpeechToText : IDisposable
             unload.Change(UnloadAfter, Timeout.InfiniteTimeSpan);
             gate.Release();
         }
+    }
+
+    // The words, and the language Whisper says they're in.
+    static async Task<(string Text, string? Language)> RunAsync(WhisperFactory loaded, Stream wav, string language, CancellationToken ct)
+    {
+        await using WhisperProcessor processor = loaded.CreateBuilder().WithLanguage(language).Build();
+        var text = new StringBuilder();
+        string? heard = null;
+        await foreach (var segment in processor.ProcessAsync(wav, ct))
+        {
+            text.Append(segment.Text);
+            heard ??= segment.Language;
+        }
+        return (Clean(text.ToString()), heard);
     }
 
     // 90 seconds without a question: free the model's memory. It loads again (about a second) on the next one.

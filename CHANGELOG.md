@@ -4,7 +4,13 @@ The newest version is first. The app shows this in Settings > What's new, and ea
 Each version starts with a line "## <version> (<month> <year>)", and each change is one line starting with "- ".
 The first three lines of a version are the highlights shown after an update.
 
-## 0.9.3 (in progress)
+## 0.9.4 (in progress)
+- **Notifications during games:** chat messages and finished downloads still reach you while you play. The character peeks in from the right or left edge of the screen with the message for a few seconds and says it, or only one of the two (Settings > Voice > During games). It never takes the focus and clicks go through it, so the game keeps every key and click. Everything else waits. Discord holds its notifications back during a game, so then the assistant goes by the unread count in Discord's window title instead ("You've got a new message on Discord").
+- **Bulgarian voice:** replies in Bulgarian are read by a Bulgarian voice ("Dimitar", Piper), whatever voice is chosen for English. It downloads by itself the first time a Bulgarian reply is spoken (about 64 MB). With "English and Bulgarian" chosen, speech it mistakes for another language (Bulgarian heard as Portuguese or Spanish) is listened to again as Bulgarian.
+- **Viber messages:** Viber shows its own pop-up instead of a Windows notification, so its text can't be read; when one appears, the assistant says "You've got a new message on Viber."
+- **Simpler notification wording:** "You've got a new message from Ivan on Discord: hey, you on?" for chat apps (in Bulgarian for a Bulgarian message), and just the main line for anything else ("Screenshot copied to clipboard"), without the app's name or the time.
+
+## 0.9.3 (December 2026)
 - **Notifications from your apps:** "any notifications?", "any new Discord messages?", "what did I get on Viber?" (or „имам ли известия?") list what Discord, Viber, WhatsApp and the rest showed, read from Windows on this PC after you allow it once. New ones also pop up in a speech bubble next to the character, on whichever side has room (not during games), and can be read out loud in the assistant's voice (Settings > Voice > "Read new notifications out loud"). What they say never goes to the cloud.
 - **Chatting without internet:** when cloud chat can't be reached, only questions about facts ("who wrote…?") get "I won't guess"; ordinary chat ("do you like cats?", "tell me a joke", "what should I cook?") is answered by the local model.
 - **Word, Excel and PowerPoint files without Office:** "create a Word document called Essay", "make an Excel spreadsheet called Budget", "create a PowerPoint called Talk" now make a real empty file even when Office isn't installed; it opens in Office, LibreOffice or any other program for them. No name needed: "create an empty spreadsheet" or "make a new folder on the desktop" makes "New spreadsheet.xlsx" or "New folder", like Windows does.

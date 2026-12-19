@@ -676,21 +676,65 @@ public partial class App : Application
             checkingNotices = true;
             IReadOnlyList<Assistant.Core.Notifications.Notice> fresh = await notices.CheckForNewAsync();
             checkingNotices = false;
-            if (fresh.Count == 0 || gaming || !character.IsVisible) return;
-            string note = Assistant.Core.Notifications.NotificationAnswers.Line(fresh[0], DateTime.Now) + (fresh.Count > 1 ? $" (+{fresh.Count - 1} more)" : "");
-            character.ShowNote(note, TimeSpan.FromSeconds(10), character.OpenChat);
+            if (gaming)
+            {
+                List<Assistant.Core.Notifications.Notice> worth = fresh.Where(Assistant.Core.Notifications.NotificationAnswers.WorthInGame).ToList();
+                if (fresh.Count > 0) // app names and counts only
+                    DiagnosticLog.Info($"In a game: {fresh.Count} new notification(s) from {string.Join(", ", fresh.Select(notice => notice.App).Distinct())}; {worth.Count} let through");
+                if (worth.Count > 0)
+                    TellInGame(Assistant.Core.Notifications.NotificationAnswers.Announcement(worth[0]) + (worth.Count > 1 ? $" (+{worth.Count - 1})" : ""));
+                return;
+            }
+            if (fresh.Count == 0 || !character.IsVisible) return;
+            string said = Assistant.Core.Notifications.NotificationAnswers.Announcement(fresh[0]);
+            character.ShowNote(said + (fresh.Count > 1 ? $" (+{fresh.Count - 1})" : ""), TimeSpan.FromSeconds(10), character.OpenChat);
             if (config.ReadNotificationsAloud)
             {
-                // "Discord. Ivan: hey, you on?", in the voice chosen in Settings (voice chat on or off).
-                var newest = fresh[0];
-                string spoken = $"{newest.App}. {newest.Title}{(newest.Text.Length > 0 ? ": " + newest.Text : "")}";
-                if (spoken.Length > 200) spoken = spoken[..200];
-                if (fresh.Count > 1) spoken += $". And {fresh.Count - 1} more.";
-                if (voice is not null) voice.Announce(spoken);
-                else (testSpeaker ??= new Speaker(config.VoiceName, config.VoiceRate, piper)).Speak(spoken);
+                // "You've got a new message from Ivan on Discord: hey, you on?", in the voice chosen in Settings (voice
+                // chat on or off), or the Bulgarian one for a Bulgarian message.
+                string spoken = said;
+                if (fresh.Count > 1)
+                    spoken += Assistant.Core.Voice.PiperVoices.IsBulgarian(said) ? $". И още {fresh.Count - 1}." : $". And {fresh.Count - 1} more.";
+                ReadAloud(spoken);
             }
         };
         noticeTimer.Start();
+
+        // Chat apps with their own pop-ups instead of Windows notifications (Viber): only that a message came, nothing
+        // it says. Checked often, as the pop-up is only up for a few seconds.
+        var popups = new PopupWatcher();
+        var popupTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1.5) };
+        popupTimer.Tick += (_, _) =>
+        {
+            List<string> apps = popups.CheckForNew(withCounts: gaming);
+            if (apps.Count == 0) return;
+            DiagnosticLog.Info($"New {apps[0]} pop-up{(gaming ? " during a game" : "")}");
+            string said = $"You've got a new message on {apps[0]}.";
+            if (gaming)
+            {
+                TellInGame(said);
+                return;
+            }
+            if (!character.IsVisible) return;
+            character.ShowNote(said, TimeSpan.FromSeconds(10), character.OpenChat);
+            if (config.ReadNotificationsAloud) ReadAloud(said);
+        };
+        popupTimer.Start();
+
+        // During a game: peek in from the screen's edge, say it, or both (Settings > Voice > During games).
+        void TellInGame(string text)
+        {
+            DiagnosticLog.Info($"Telling in a game: {config.GameNotices}, from the {config.PeekSide}");
+            if (config.GameNotices is "both" or "peek") character.Peek(text, fromLeft: config.PeekSide == "left");
+            if (config.GameNotices is "both" or "voice") ReadAloud(text);
+        }
+
+        // In the voice chosen in Settings, voice chat on or off.
+        void ReadAloud(string text)
+        {
+            if (voice is not null) voice.Announce(text);
+            else (testSpeaker ??= new Speaker(config.VoiceName, config.VoiceRate, piper)).Speak(text);
+        }
 
         // Reminders that fell due while the app was closed (PC off, or closed for a Riot game): said once, at start.
         if (reminders.TakeMissed() is { } missedText)
@@ -708,6 +752,7 @@ public partial class App : Application
         var characterLife = new CharacterLife(character, mood, config, data.ConfigFile, () => gaming,
                                               () => memory.Facts(MemoryKind.AboutMe).Select(fact => fact.Text), bubble.Say);
         life = characterLife;
+        characterLife.DownloadedInGame += TellInGame;
 
         // Game mode: free the GPU, hide, and answer through the cloud while a game is in front.
         var gameMode = new GameModeDetector(config.GameExecutables);

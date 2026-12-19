@@ -852,6 +852,21 @@ static class Program
                       && NotificationAnswers.Answer(notices, "", null, evening).StartsWith("3 notifications:")
                       && NotificationAnswers.Answer(notices, "Telegram", null, evening) == "No notifications from Telegram right now."
                       && NotificationAnswers.Answer([], "", "Windows doesn't allow it.", evening) == "I can't read your notifications: Windows doesn't allow it.");
+                Check("a new notification is said simply: \"You've got a new message from Ivan on Discord: …\" (in Bulgarian for a Bulgarian one); anything else just its main line",
+                      NotificationAnswers.Announcement(notices[0]) == "You've got a new message from Ivan on Discord: hey, you on?"
+                      && NotificationAnswers.Announcement(new("Viber", "Мама", "Ела за вечеря", evening)) == "Ново съобщение от Мама в Viber: Ела за вечеря"
+                      && NotificationAnswers.Announcement(new("Snipping Tool", "Screenshot copied to clipboard", "Select here to mark up and share.", evening)) == "Screenshot copied to clipboard"
+                      && NotificationAnswers.Announcement(notices[2]).EndsWith('…'));
+                Check("during a game only chat messages and finished downloads get through",
+                      NotificationAnswers.WorthInGame(notices[0]) && NotificationAnswers.WorthInGame(new("Viber", "Мама", "Ела", evening))
+                      && NotificationAnswers.WorthInGame(new("Steam", "Download complete", "Cyberpunk 2077 is ready to play", evening))
+                      && NotificationAnswers.WorthInGame(new("Google Chrome", "Изтеглянето завърши", "photo.jpg", evening))
+                      && !NotificationAnswers.WorthInGame(new("Snipping Tool", "Screenshot copied to clipboard", "Select here to mark up and share.", evening))
+                      && !NotificationAnswers.WorthInGame(new("Windows Security", "Microsoft Defender summary", "No threats found", evening))
+                      && !NotificationAnswers.WorthInGame(new("Steam", "Download paused", "Cyberpunk 2077", evening)));
+                Check("Bulgarian replies go to the Bulgarian voice, English ones don't",
+                      Assistant.Core.Voice.PiperVoices.IsBulgarian("Таймерът е пуснат за 10 секунди.") && Assistant.Core.Voice.PiperVoices.IsBulgarian("Отворих Spotify.")
+                      && !Assistant.Core.Voice.PiperVoices.IsBulgarian("Timer set for 10 seconds.") && !Assistant.Core.Voice.PiperVoices.IsBulgarian(""));
             }
             Check("\"did Ivan reply?\" names someone", MailAnswers.Parse("did Ivan reply?") is { From: "Ivan", Explicit: false });
             Check("\"emails from the bank\"", MailAnswers.Parse("any emails from the bank?") is { From: "the bank", Explicit: true });

@@ -118,6 +118,10 @@ public sealed class AppConfig
     public bool FileChangesWithoutAsking { get; set; }
     // New notifications from other apps (Discord, Viber…) said out loud in the assistant's voice, besides its note.
     public bool ReadNotificationsAloud { get; set; }
+    // During a game, chat messages and finished downloads only: "both" (peek in from the screen's edge and say it),
+    // "peek", "voice" or "off". PeekSide: "right" or "left".
+    public string GameNotices { get; set; } = "both";
+    public string PeekSide { get; set; } = "right";
     public int SearchLoopTrips { get; set; } = 3;
     public int StuckSwitches { get; set; } = 10;
 

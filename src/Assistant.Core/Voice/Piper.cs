@@ -14,7 +14,8 @@ namespace Assistant.Core.Voice;
 /// A natural voice the app offers: its config id, what Settings shows, the credit line, and the SHA-256 of its two
 /// files (the .onnx and its .onnx.json) at the pinned piper-voices commit.
 /// </summary>
-public sealed record PiperVoice(string Id, string Label, string Credit, string RepoFolder, string ModelSha256, string ConfigSha256)
+public sealed record PiperVoice(string Id, string Label, string Credit, string RepoFolder, string ModelSha256, string? ConfigSha256,
+                                string Commit = PiperVoices.Commit)
 {
     /// <summary>How config.json stores it in voiceName: "piper:en_US-ljspeech-medium".</summary>
     public string Setting => PiperVoices.Prefix + Id;
@@ -28,6 +29,27 @@ public sealed record PiperVoice(string Id, string Label, string Credit, string R
 public static class PiperVoices
 {
     public const string Prefix = "piper:";
+
+    /// <summary>The piper-voices commit the voices come from (not "main", which can change).</summary>
+    public const string Commit = "a2a2ad2739cb8a08e4fca97d6d08cd635d8333b7";
+
+    /// <summary>
+    /// Reads replies written in Bulgarian, whatever voice is chosen (the English ones can't). Not offered in the list:
+    /// downloaded the first time a Bulgarian reply is spoken. Recordings CC0 (public domain). Added after the commit
+    /// above, so from its own.
+    /// </summary>
+    public static readonly PiperVoice Bulgarian = new("bg_BG-dimitar-medium", "Natural: Bulgarian, male",
+        "\"Dimitar\", Open Home Foundation recordings (CC0)", "bg/bg_BG/dimitar/medium",
+        "4972fe764468e8501416407ad81662de94cc6c9cdc680fcf807daef04e319f13",
+        "ec9a9abdd17384d3db225e83085b2f68b790b112f058417c3a8a2ac58b79e7f0", "6249c8a9178e606f0de19227d5426e5dfaf9fc9e");
+
+    /// <summary>Mostly Cyrillic letters: a Bulgarian reply, for the Bulgarian voice.</summary>
+    public static bool IsBulgarian(string text)
+    {
+        int cyrillic = text.Count(letter => letter is >= 'А' and <= 'я' or 'ѝ' or 'Ѝ');
+        int latin = text.Count(char.IsAsciiLetter);
+        return cyrillic > 0 && cyrillic >= latin;
+    }
 
     public static readonly IReadOnlyList<PiperVoice> All =
     [
@@ -58,7 +80,7 @@ public sealed class PiperInstall(string folder)
     // LFS oid at that commit.
     const string EngineZip = "https://github.com/rhasspy/piper/releases/download/2023.11.14-2/piper_windows_amd64.zip";
     const string EngineSha256 = "f3c58906402b24f3a96d92145f58acba6d86c9b5db896d207f78dc80811efcea";
-    const string VoiceBase = "https://huggingface.co/rhasspy/piper-voices/resolve/a2a2ad2739cb8a08e4fca97d6d08cd635d8333b7/";
+    const string VoiceBase = "https://huggingface.co/rhasspy/piper-voices/resolve/";
     public const int EngineMegabytes = 22, VoiceMegabytes = 64;
 
     static readonly HttpClient Http = new() { Timeout = TimeSpan.FromMinutes(30) };
@@ -89,6 +111,7 @@ public sealed class PiperInstall(string folder)
         {
             string name = Path.GetFileName(file);
             if (keep is not null && name.StartsWith(keep.Id + ".onnx", StringComparison.OrdinalIgnoreCase)) continue;
+            if (name.StartsWith(PiperVoices.Bulgarian.Id + ".onnx", StringComparison.OrdinalIgnoreCase)) continue; // reads Bulgarian replies
             try
             {
                 long size = new FileInfo(file).Length;
@@ -125,7 +148,7 @@ public sealed class PiperInstall(string folder)
 
         Directory.CreateDirectory(VoiceFolder);
         string model = ModelPath(voice);
-        string source = VoiceBase + voice.RepoFolder + "/" + voice.Id + ".onnx";
+        string source = VoiceBase + voice.Commit + "/" + voice.RepoFolder + "/" + voice.Id + ".onnx";
         if (!File.Exists(model + ".json"))
             await Downloads.FileAsync(Http, new Uri(source + ".json"), model + ".json", "Downloading the voice", progress, ct, voice.ConfigSha256);
         if (!File.Exists(model))

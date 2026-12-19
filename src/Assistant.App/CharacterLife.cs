@@ -49,6 +49,9 @@ public sealed class CharacterLife
     /// <summary>A reaction's mood only replaces a resting one, never "thinking", a raised hand or a timer.</summary>
     bool Resting => mood.Current is Mood.Idle or Mood.Sleepy;
 
+    /// <summary>A download finished while a game runs (the peek tells it, if Settings say so).</summary>
+    public event Action<string>? DownloadedInGame;
+
     public CharacterLife(CharacterWindow character, CharacterMood mood, AppConfig config, string configFile,
                          Func<bool> gaming, Func<IEnumerable<string>> aboutMe, Action<string> say)
     {
@@ -235,10 +238,17 @@ public sealed class CharacterLife
             return;
         }
 
-        if (!Look.EventReactions || Quiet || !Resting || DateTime.UtcNow - lastDownload < TimeSpan.FromSeconds(10)) return;
-        lastDownload = DateTime.UtcNow;
+        if (DateTime.UtcNow - lastDownload < TimeSpan.FromSeconds(10)) return;
         string name = Path.GetFileName(path);
         if (name.Length > 24) name = name[..21] + "…";
+        if (gaming())
+        {
+            lastDownload = DateTime.UtcNow;
+            DownloadedInGame?.Invoke($"Download finished: {name}");
+            return;
+        }
+        if (!Look.EventReactions || Quiet || !Resting) return;
+        lastDownload = DateTime.UtcNow;
         mood.Set(Mood.FoundIt, TimeSpan.FromSeconds(4));
         character.ShowNote($"download done: {name}", TimeSpan.FromSeconds(10), () => Shell.RevealFile(path));
     }

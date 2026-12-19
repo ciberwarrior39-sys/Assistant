@@ -849,7 +849,33 @@ public sealed class SettingsWindow : Window
         panel.Children.Add(Heading("Notifications"));
         panel.Children.Add(Check("Read new notifications out loud (Discord, Viber…)", edited.ReadNotificationsAloud,
             value => edited.ReadNotificationsAloud = value));
-        panel.Children.Add(Hint("In the voice above, even when voice chat is off. Not during games. Only on this PC; nothing is sent anywhere."));
+        panel.Children.Add(Hint("In the voice above, even when voice chat is off. Only on this PC; nothing is sent anywhere."));
+
+        string[] gameChoices = ["both", "peek", "voice", "off"];
+        var during = new ComboBox
+        {
+            Width = 220, HorizontalAlignment = HorizontalAlignment.Left,
+            ItemsSource = new[] { "Peek in and say it", "Only peek in", "Only say it", "Nothing" },
+        };
+        during.SelectedIndex = Math.Max(0, Array.IndexOf(gameChoices, edited.GameNotices));
+        during.SelectionChanged += (_, _) =>
+        {
+            edited.GameNotices = gameChoices[Math.Max(0, during.SelectedIndex)];
+            Changed();
+        };
+        panel.Children.Add(Labeled("During games", during));
+        string[] sides = ["right", "left"];
+        var side = new ComboBox { Width = 120, HorizontalAlignment = HorizontalAlignment.Left, ItemsSource = new[] { "Right", "Left" } };
+        side.SelectedIndex = Math.Max(0, Array.IndexOf(sides, edited.PeekSide));
+        side.SelectionChanged += (_, _) =>
+        {
+            edited.PeekSide = sides[Math.Max(0, side.SelectedIndex)];
+            Changed();
+        };
+        panel.Children.Add(Labeled("Peek in from the", side));
+        panel.Children.Add(Hint("Only chat messages and finished downloads, so nothing else pulls your eyes off the game. The character slides " +
+                                "in at half height for a few seconds; it never takes the focus, and clicks go through it. In exclusive " +
+                                "fullscreen it can't be seen, but it's still said if voice is on."));
 
         panel.Children.Add(Heading("Push-to-talk keys"));
         panel.Children.Add(Hint("Click the box, then press the keys together (at least one of Ctrl, Alt, Shift or Win)."));

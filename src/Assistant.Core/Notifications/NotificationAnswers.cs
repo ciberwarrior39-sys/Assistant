@@ -61,7 +61,42 @@ public static partial class NotificationAnswers
         return string.Join("\n", lines);
     }
 
-    /// <summary>One notification on a line: "Discord, 17:42 – Ivan: hey, you on?". Also the character's bubble.</summary>
+    /// <summary>
+    /// What the bubble shows and the voice says when a new one comes: a chat app's "You've got a new message from Ivan
+    /// on Discord: hey, you on?" (in Bulgarian when the message is), anything else just its main line ("Screenshot
+    /// copied to clipboard"), without the app's name or the time.
+    /// </summary>
+    public static string Announcement(Notice notice)
+    {
+        string text;
+        if (IsChat(notice))
+        {
+            bool bulgarian = Voice.PiperVoices.IsBulgarian(notice.Text);
+            string from = notice.Title.Length == 0 || notice.Title.Equals(notice.App, StringComparison.OrdinalIgnoreCase) ? ""
+                        : bulgarian ? $" от {notice.Title}" : $" from {notice.Title}";
+            text = (bulgarian ? $"Ново съобщение{from} в {notice.App}" : $"You've got a new message{from} on {notice.App}")
+                   + (notice.Text.Length > 0 ? ": " + notice.Text : "");
+        }
+        else
+        {
+            text = notice.Title.Length > 0 ? notice.Title : notice.Text;
+        }
+        return text.Length > MaxText ? text[..(MaxText - 1)].TrimEnd() + "…" : text;
+    }
+
+    /// <summary>During a game, only these get through: chat messages, and a download that has finished.</summary>
+    public static bool WorthInGame(Notice notice) =>
+        IsChat(notice) || (DownloadWord().IsMatch(notice.Title + " " + notice.Text) && DoneWord().IsMatch(notice.Title + " " + notice.Text));
+
+    static bool IsChat(Notice notice) => Apps.Any(pair => notice.App.Contains(pair.App, StringComparison.OrdinalIgnoreCase));
+
+    [GeneratedRegex(@"download|изтегл|свал", RegexOptions.IgnoreCase)]
+    private static partial Regex DownloadWord();
+
+    [GeneratedRegex(@"complete|finish|done|ready|завърш|приключ|готов|изтеглено|свалено", RegexOptions.IgnoreCase)]
+    private static partial Regex DoneWord();
+
+    /// <summary>One notification on a line, for the list: "Discord, 17:42 – Ivan: hey, you on?".</summary>
     public static string Line(Notice notice, DateTime now)
     {
         string when = notice.When.Date == now.Date ? notice.When.ToString("HH:mm") : notice.When.ToString("d MMM HH:mm");

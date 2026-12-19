@@ -1,3 +1,4 @@
+using System.Net.Http;
 using System.Speech.Synthesis;
 using System.Text.RegularExpressions;
 using Assistant.Core.Diagnostics;
@@ -18,6 +19,7 @@ public sealed partial class Speaker : IDisposable
     readonly string? defaultVoice; // Windows' own choice, to go back to when the setting is cleared
     PiperVoice? piperVoice;
     int rate;
+    bool fetchingBulgarian;
 
     public event Action? Finished;
 
@@ -81,13 +83,41 @@ public sealed partial class Speaker : IDisposable
         if (spoken.Length == 0) return;
         Stop();
 
-        if (piperVoice is { } voice && piper is not null && piper.IsReady(voice) && piper.ExePath is { } exe)
+        // A Bulgarian reply in the Bulgarian voice; the first time, it downloads while the usual voice speaks.
+        PiperVoice? voice = piperVoice;
+        if (PiperVoices.IsBulgarian(spoken) && piper is not null)
+        {
+            if (piper.IsReady(PiperVoices.Bulgarian)) voice = PiperVoices.Bulgarian;
+            else FetchBulgarian(piper);
+        }
+
+        if (voice is not null && piper is not null && piper.IsReady(voice) && piper.ExePath is { } exe)
         {
             IsSpeaking = true;
             natural.Speak(exe, piper.ModelPath(voice), piper.SampleRate(voice), LengthScale, spoken);
             return;
         }
         SpeakWithWindows(spoken);
+    }
+
+    async void FetchBulgarian(PiperInstall install)
+    {
+        if (fetchingBulgarian) return;
+        fetchingBulgarian = true;
+        try
+        {
+            await install.InstallAsync(PiperVoices.Bulgarian, new Progress<Setup.SetupProgress>(), CancellationToken.None);
+            DiagnosticLog.Info("Bulgarian voice downloaded");
+        }
+        catch (Exception ex) when (ex is HttpRequestException or IOException or InvalidDataException or UnauthorizedAccessException
+                                       or InvalidOperationException or NotSupportedException or TaskCanceledException)
+        {
+            DiagnosticLog.Error("Bulgarian voice download failed", ex); // tried again with the next Bulgarian reply
+        }
+        finally
+        {
+            fetchingBulgarian = false;
+        }
     }
 
     void SpeakWithWindows(string text)

@@ -143,6 +143,11 @@ public sealed class CharacterWindow : Window
         badge.Children.Add(tail);
         badge.Children.Add(new Border { Background = bubbleFill, CornerRadius = new CornerRadius(10), Padding = new Thickness(9, 4, 9, 4), Child = badgeText });
         notePopup = new Popup { AllowsTransparency = true, PlacementTarget = stage, StaysOpen = true, Focusable = false, Child = badge };
+        notePopup.Opened += (_, _) =>
+        {
+            if (peekHome is not null && PresentationSource.FromVisual(badge) is System.Windows.Interop.HwndSource source)
+                PassThrough(source.Handle, true);
+        };
 
         var layout = new StackPanel { VerticalAlignment = VerticalAlignment.Bottom, LayoutTransform = size };
         layout.Children.Add(stage);
@@ -170,6 +175,11 @@ public sealed class CharacterWindow : Window
             click();
         };
         noteTimer.Tick += (_, _) => ClearNote();
+        peekBack.Tick += (_, _) =>
+        {
+            peekBack.Stop();
+            Slide(peekOutside, EndPeek);
+        };
         lookAround.Tick += (_, _) => LookAroundStep();
         ContextMenu = BuildMenu(dataRoot, quit);
         mood.Changed += ApplyMood;
@@ -259,9 +269,93 @@ public sealed class CharacterWindow : Window
         unhide.Start();
     }
 
+    // ---- Peeking in from the screen's edge during a game ---------------------------------------------------------
+
+    const int GwlExStyle = -20;
+    const long WsExTransparent = 0x20, WsExNoActivate = 0x08000000;
+    readonly DispatcherTimer peekBack = new();
+    Point? peekHome; // where it was before peeking, to go back to
+    double peekOutside; // just off the screen's edge, where the peek slides back to
+
+    /// <summary>
+    /// In a game: slides in from the left or right edge of the game's screen (at half height), says the text in its
+    /// bubble, and slides back out after a few seconds. It never takes the focus and clicks go through it (and its
+    /// bubble), so the game keeps every key and click. Still while it's out; nothing moves but the slide.
+    /// </summary>
+    public void Peek(string text, bool fromLeft)
+    {
+        if (!inGameMode) return;
+        Rect area = Screens.WorkAreaOfForeground() ?? ScreenWorkArea();
+        peekHome ??= new Point(Left, Top);
+        double outside = peekOutside = fromLeft ? area.Left - Width : area.Right;
+        double peeking = fromLeft ? area.Left - Width * 0.4 : area.Right - Width * 0.6; // about half of it shows
+
+        BeginAnimation(LeftProperty, null);
+        Top = area.Top + (area.Height - Height) / 2;
+        if (!IsVisible)
+        {
+            Left = outside;
+            ShowActivated = false;
+            new System.Windows.Interop.WindowInteropHelper(this).EnsureHandle();
+            PassThrough(new System.Windows.Interop.WindowInteropHelper(this).Handle, true);
+            Show();
+        }
+        ShowNote(text, TimeSpan.FromSeconds(8));
+        StopAnimations();
+        Slide(peeking, null);
+
+        peekBack.Stop();
+        peekBack.Interval = TimeSpan.FromSeconds(7); // a new message while it's out starts the wait again
+        peekBack.Start();
+    }
+
+    void Slide(double to, Action? then)
+    {
+        var slide = new DoubleAnimation(Left, to, TimeSpan.FromMilliseconds(300))
+        {
+            EasingFunction = new QuadraticEase(), FillBehavior = FillBehavior.Stop,
+        };
+        Timeline.SetDesiredFrameRate(slide, 30);
+        slide.Completed += (_, _) =>
+        {
+            Left = to;
+            then?.Invoke();
+        };
+        BeginAnimation(LeftProperty, slide);
+    }
+
+    // Back out of sight, where it was, and clickable again for when the game ends.
+    void EndPeek()
+    {
+        peekBack.Stop();
+        if (peekHome is not { } home) return;
+        peekHome = null;
+        BeginAnimation(LeftProperty, null);
+        if (inGameMode) Hide();
+        ClearNote();
+        PassThrough(new System.Windows.Interop.WindowInteropHelper(this).Handle, false);
+        (Left, Top) = (home.X, home.Y);
+    }
+
+    // Clicks go through to what's under it, and it can't take the focus (the peek); or back to normal.
+    static void PassThrough(nint window, bool on)
+    {
+        if (window == 0) return;
+        long style = (long)GetWindowLongPtr(window, GwlExStyle);
+        style = on ? style | WsExTransparent | WsExNoActivate : style & ~(WsExTransparent | WsExNoActivate);
+        SetWindowLongPtr(window, GwlExStyle, (nint)style);
+    }
+
+    [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")]
+    static extern nint GetWindowLongPtr(nint window, int index);
+
+    [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")]
+    static extern nint SetWindowLongPtr(nint window, int index, nint value);
+
     /// <summary>Game mode: get out of the way while a game runs, and come back afterwards.</summary>
     public void SetGameMode(bool on)
     {
+        EndPeek();
         inGameMode = on;
         if (on)
         {
