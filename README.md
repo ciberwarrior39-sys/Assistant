@@ -146,7 +146,9 @@ finds files on your computer, and optional free cloud chat handles conversation.
 - **Voice:** hold **Ctrl+Alt+Space** while talking and let go when done. Speech is turned into text on this computer
   (Whisper base.en on the CPU; the ~140 MB model downloads to `%LocalAppData%\Assistant\models` on the first press),
   and the reply is read aloud: with a natural Piper voice (US female, US male or UK female; Settings > Voice
-  downloads Piper and the voice once, about 86 MB, into `%LocalAppData%\Assistant\piper`), or with a Windows voice. Typed questions stay silent. Audio is never saved. Closing the
+  downloads Piper and the voice once, about 86 MB, into `%LocalAppData%\Assistant\piper`), or with a Windows voice.
+  Replies in Bulgarian are read by a Bulgarian Piper voice ("Dimitar", about 64 MB, downloaded the first time one is
+  spoken). Typed questions stay silent. Audio is never saved. Closing the
   bubble or pressing the keys again stops the voice. Settings: `pushToTalkKey`, `voiceName` (e.g. "Zira"),
   `voiceRate` (-10 to 10), `voiceEnabled`. Off in game mode.
 - **Screensaver:** a few minutes before Windows turns the screen off (its own "turn off my screen after" setting),
@@ -235,6 +237,16 @@ finds files on your computer, and optional free cloud chat handles conversation.
   "from the internet" mark. Word, Excel and PowerPoint files are
   empty ones that come with the app (`src\Assistant.App\Blank`, made with python-docx, openpyxl and python-pptx), so
   they need no Office; other types use Windows' own "New" templates.
+- **Notifications** (English and Bulgarian): "any notifications?", "any new Discord messages?", "what did I get on
+  Viber?" list what Windows' notification centre holds, read on this PC after you allow it once (Windows asks). New ones
+  show in the speech bubble ("You've got a new message from Ivan on Discord: hey, you on?"; anything else just its main
+  line) and can be read aloud (Settings > Voice > "Read new notifications out loud"). Viber shows its own pop-up instead,
+  so it's only "You've got a new message on Viber". **During games** only chat messages and finished downloads come
+  through: the character peeks in from the screen's edge, the voice says it, or both (Settings > Voice > During games).
+  Chat apps hold their notifications back in a game, so then their flashing taskbar button tells instead (which program
+  flashed, nothing else). **While League or Valorant is open** (Settings > Startup and updates), the app restarts with
+  only this: no chat, file search, screen, keys, microphone or local model, and Riot's programs are never touched; it
+  comes back in full when the game closes. What notifications say never goes to the cloud or the log.
 - **Show me where to click** (English and Bulgarian): "where is the save button?", "I can't find the share button",
   "where do I click to change the font?", "how do I make the text bigger in this app?" (`къде е бутонът за запазване?`,
   `покажи ми къде да натисна, за да сменя шрифта`). The app reads the controls of the window you were using through
@@ -451,4 +463,4 @@ With both set, Groq is tried first and OpenRouter takes over when Groq's free qu
 | Notes about past chats (7 days) | `Documents\Assistant\conversations\` |
 | Developer log (errors, timings, never message text; 30 days) | `%LocalAppData%\Assistant\logs\` |
 | The app's own Ollama and the local model (about 3.5–5 GB; Lite can remove them) | `%LocalAppData%\Assistant\ollama\` and `ollama-models\` |
-| Natural voice (only the one in use) and the speech model | `%LocalAppData%\Assistant\piper\` and `models\` |
+| Natural voice (the one in use, and the Bulgarian one once needed) and the speech model | `%LocalAppData%\Assistant\piper\` and `models\` |

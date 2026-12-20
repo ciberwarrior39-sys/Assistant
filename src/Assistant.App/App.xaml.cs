@@ -156,13 +156,20 @@ public partial class App : Application
         configFile = data.ConfigFile;
         Theme.Apply(Resources, config.Appearance); // every window's colors, before the first one opens
 
-        // Close while I play Riot games: with the Riot Client, League or Valorant open, don't start at all.
-        if (config.QuitForRiotGames && RiotGames.RunningProgram() is { } riotProgram)
+        // While I play Riot games: with League or Valorant open, only notifications (if Settings tell
+        // any during games), or nothing at all.
+        if (config.QuitForRiotGames && RiotGames.RunningProgram() is { } riotProgram && config.GameNotices != "off")
         {
-            DiagnosticLog.Info($"{riotProgram} is open; not starting (Close while I play Riot games)");
+            DiagnosticLog.Info($"{riotProgram} is open; notifications only");
+            StartNotificationsOnly(config, data);
+            return;
+        }
+        if (config.QuitForRiotGames && RiotGames.RunningProgram() is { } riotOpen)
+        {
+            DiagnosticLog.Info($"{riotOpen} is open; not starting (Close while I play Riot games)");
             if (!e.Args.Contains(StartWithWindows.AutostartArgument))
-                MessageBox.Show("A Riot game or the Riot Client is open, so the assistant won't start " +
-                                "(Settings > Startup and updates > Close while I play Riot games).\n\nStart it again after you close the Riot Client.",
+                MessageBox.Show("League or Valorant is open, so the assistant won't start " +
+                                "(Settings > Startup and updates > While I play Riot games).\n\nStart it again after you close the game.",
                                 "Assistant");
             Shutdown();
             return;
@@ -706,7 +713,7 @@ public partial class App : Application
         var popupTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1.5) };
         popupTimer.Tick += (_, _) =>
         {
-            List<string> apps = popups.CheckForNew(withCounts: gaming);
+            List<string> apps = popups.CheckForNew();
             if (apps.Count == 0) return;
             DiagnosticLog.Info($"New {apps[0]} pop-up{(gaming ? " during a game" : "")}");
             string said = $"You've got a new message on {apps[0]}.";
@@ -720,6 +727,13 @@ public partial class App : Application
             if (config.ReadNotificationsAloud) ReadAloud(said);
         };
         popupTimer.Start();
+
+        // During a game, chat apps hold their notifications and pop-ups back but still flash their taskbar button.
+        var flashes = new TaskbarFlashes(character);
+        flashes.ChatFlashed += app =>
+        {
+            if (gaming) TellInGame($"You've got a new message on {app}.");
+        };
 
         // During a game: peek in from the screen's edge, say it, or both (Settings > Voice > During games).
         void TellInGame(string text)
@@ -794,11 +808,12 @@ public partial class App : Application
             if (!config.QuitForRiotGames || settingsWindow is { IsLoaded: true }) return;
             if (RiotGames.RunningProgram() is not { } riot) return;
             riotWatch.Stop();
-            DiagnosticLog.Info($"{riot} opened; quitting (Close while I play Riot games)");
+            DiagnosticLog.Info($"{riot} opened; {(config.GameNotices == "off" ? "quitting" : "restarting with notifications only")}");
             // A separately installed Ollama keeps running, but without our model in memory.
             using var unload = new CancellationTokenSource(TimeSpan.FromSeconds(3));
             await localModel.UnloadAsync(unload.Token);
-            Shutdown();
+            if (config.GameNotices == "off") Shutdown();
+            else Restart(); // the new copy sees the Riot program and starts with notifications only
         };
         riotWatch.Start();
 
@@ -1064,6 +1079,88 @@ public partial class App : Application
             return;
         }
         Restart();
+    }
+
+    /// <summary>
+    /// While League or Valorant is open: only new chat messages and finished downloads, told the way Settings
+    /// say (the character peeking in, the voice, or both). Nothing else of the assistant starts: no chat, file search,
+    /// screen pictures, clipboard, keys, microphone, activity log or local model, and Riot's programs aren't touched.
+    /// When the game closes (the Riot Client may stay in the tray), the app restarts as usual.
+    /// </summary>
+    void StartNotificationsOnly(AppConfig config, DataFolder data)
+    {
+        var character = new CharacterWindow(new CharacterMood(), null, new CharacterPacks(data.CharactersFolder),
+                                            Path.Combine(data.Root, "placement.json"), data.Root, Shutdown);
+        MainWindow = character;
+        character.ApplyAppearance(config.Appearance);
+        character.SetGameMode(true); // out of sight, only peeking in
+        var piper = new PiperInstall(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Assistant", "piper"));
+        testSpeaker = new Speaker(config.VoiceName, config.VoiceRate, piper);
+
+        void Tell(string text)
+        {
+            DiagnosticLog.Info($"Telling during a Riot game: {config.GameNotices}");
+            if (config.GameNotices is "both" or "peek") character.Peek(text, fromLeft: config.PeekSide == "left");
+            if (config.GameNotices is "both" or "voice") testSpeaker.Speak(text);
+        }
+
+        // Windows notifications (most apps hold theirs back during a game, but some still send them).
+        var notices = new WindowsNotices();
+        var noticeTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
+        bool checking = false;
+        noticeTimer.Tick += async (_, _) =>
+        {
+            if (checking) return;
+            checking = true;
+            IReadOnlyList<Assistant.Core.Notifications.Notice> fresh = await notices.CheckForNewAsync();
+            checking = false;
+            List<Assistant.Core.Notifications.Notice> worth = fresh.Where(Assistant.Core.Notifications.NotificationAnswers.WorthInGame).ToList();
+            if (worth.Count > 0)
+                Tell(Assistant.Core.Notifications.NotificationAnswers.Announcement(worth[0]) + (worth.Count > 1 ? $" (+{worth.Count - 1})" : ""));
+        };
+        noticeTimer.Start();
+
+        // Chat apps' taskbar flashes (Discord, Viber…), the way messages show up during a game.
+        var flashes = new TaskbarFlashes(character);
+        flashes.ChatFlashed += app => Tell($"You've got a new message on {app}.");
+
+        // Finished downloads: only new names in Downloads.
+        if (WindowsActions.DownloadsFolder is { } downloads && Directory.Exists(downloads))
+        {
+            var watcher = new FileSystemWatcher(downloads) { NotifyFilter = NotifyFilters.FileName, EnableRaisingEvents = true };
+            DateTime lastDownload = DateTime.MinValue;
+            watcher.Renamed += (_, e) => character.Dispatcher.InvokeAsync(() =>
+            {
+                if (e.Name is not { } name || name.EndsWith(".crdownload", StringComparison.OrdinalIgnoreCase)
+                    || name.EndsWith(".part", StringComparison.OrdinalIgnoreCase) || name.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase)) return;
+                if (DateTime.UtcNow - lastDownload < TimeSpan.FromSeconds(10)) return;
+                lastDownload = DateTime.UtcNow;
+                Tell($"Download finished: {(name.Length > 24 ? name[..21] + "…" : name)}");
+            });
+            Exit += (_, _) => watcher.Dispose();
+        }
+
+        // A tray icon, to see what's going on and to quit.
+        var menu = new System.Windows.Forms.ContextMenuStrip();
+        menu.Items.Add("Quit", null, (_, _) => Shutdown());
+        tray = new System.Windows.Forms.NotifyIcon
+        {
+            Icon = Shell.TrayIcon(),
+            Text = "Assistant: notifications only (League or Valorant is open)",
+            Visible = true,
+            ContextMenuStrip = menu,
+        };
+
+        // Back to the whole assistant when the game closes: a look at the names of running programs (nothing else).
+        var riotWatch = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
+        riotWatch.Tick += (_, _) =>
+        {
+            if (RiotGames.RunningProgram() is not null) return;
+            riotWatch.Stop();
+            DiagnosticLog.Info("Riot closed; restarting as usual");
+            Restart();
+        };
+        riotWatch.Start();
     }
 
     /// <summary>Starts a fresh copy of the app and closes this one (for settings that apply on restart).</summary>

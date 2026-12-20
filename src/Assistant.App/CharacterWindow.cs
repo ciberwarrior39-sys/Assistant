@@ -29,7 +29,7 @@ public sealed class CharacterWindow : Window
     static readonly TimeSpan GazeSlow = TimeSpan.FromMilliseconds(250); // cursor far: just checking
 
     readonly CharacterMood mood;
-    readonly ChatBubbleWindow bubble;
+    readonly ChatBubbleWindow? bubble; // none in the notifications-only mode (a Riot game is open)
     readonly string placementFile;
     readonly CharacterPacks packs;
     readonly Grid stage; // holds the look's figure and carries the bounce and wobble
@@ -97,7 +97,7 @@ public sealed class CharacterWindow : Window
     /// <summary>The character was double-clicked.</summary>
     public event Action? Poked;
 
-    public CharacterWindow(CharacterMood mood, ChatBubbleWindow bubble, CharacterPacks packs, string placementFile, string dataRoot, Action quit)
+    public CharacterWindow(CharacterMood mood, ChatBubbleWindow? bubble, CharacterPacks packs, string placementFile, string dataRoot, Action quit)
     {
         this.mood = mood;
         this.bubble = bubble;
@@ -161,10 +161,13 @@ public sealed class CharacterWindow : Window
         {
             if (notePopup.IsOpen) PlaceNote();
         };
-        bubble.IsVisibleChanged += (_, _) =>
+        if (bubble is { } chat)
         {
-            if (IsVisible) UpdateNote();
-        };
+            chat.IsVisibleChanged += (_, _) =>
+            {
+                if (IsVisible) UpdateNote();
+            };
+        }
 
         MouseLeftButtonDown += OnLeftButtonDown;
         // A note with something to show ("download done: …") opens it when its label is clicked.
@@ -239,6 +242,7 @@ public sealed class CharacterWindow : Window
     public void ToggleChat()
     {
         mood.Touch();
+        if (bubble is null) return;
         if (bubble.IsVisible)
         {
             bubble.Hide();
@@ -256,13 +260,13 @@ public sealed class CharacterWindow : Window
     {
         StopWalking();
         mood.Touch();
-        bubble.ShowNear(new Rect(Left, Top, Width, Height));
+        bubble?.ShowNear(new Rect(Left, Top, Width, Height));
     }
 
     public void HideFor(TimeSpan duration)
     {
         StopWalking();
-        bubble.Hide();
+        bubble?.Hide();
         Hide();
         StopAnimations();
         unhide.Interval = duration;
@@ -360,7 +364,7 @@ public sealed class CharacterWindow : Window
         if (on)
         {
             StopWalking();
-            bubble.Hide();
+            bubble?.Hide();
             Hide();
             StopAnimations();
         }
@@ -540,7 +544,7 @@ public sealed class CharacterWindow : Window
     /// <summary>Walks a little way along the screen with small hops, then stays there. Not while the chat is open.</summary>
     public void Walk()
     {
-        if (!IsVisible || bubble.IsVisible) return;
+        if (!IsVisible || bubble is { IsVisible: true }) return;
         Rect area = ScreenWorkArea();
         double distance = Random.Shared.Next(120, 320) * (Random.Shared.Next(2) == 0 ? -1 : 1);
         double target = Math.Clamp(Left + distance, area.Left, area.Right - Width);
@@ -583,7 +587,7 @@ public sealed class CharacterWindow : Window
         BeginAnimation(TopProperty, null);
         (Left, Top) = Assistant.Core.ScreenAreas.Corner(area, Width, Height);
         CharacterPlacement.Save(placementFile, Left, Top);
-        if (bubble.IsVisible) bubble.Preview(Bounds); // the chat moves along, without taking the focus
+        if (bubble is { IsVisible: true }) bubble.Preview(Bounds); // the chat moves along, without taking the focus
     }
 
     // ---- Pointing at something on the screen (the guide's "I can't see it") -------------------------------------
@@ -600,7 +604,7 @@ public sealed class CharacterWindow : Window
     {
         if (!IsVisible || inGameMode) return;
         StopWalking();
-        bubble.Hide();
+        bubble?.Hide();
         pointBack.Stop();
         pointHome ??= (Left, Top);
 
@@ -856,7 +860,7 @@ public sealed class CharacterWindow : Window
         string label = note ?? Look(mood.Current).Label;
         badgeText.Text = label;
         badge.Cursor = noteClick is null ? null : Cursors.Hand;
-        bool show = label.Length > 0 && !bubble.IsVisible;
+        bool show = label.Length > 0 && bubble is not { IsVisible: true };
         if (show) PlaceNote();
         notePopup.IsOpen = show;
     }

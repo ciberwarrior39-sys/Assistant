@@ -3,16 +3,16 @@ using System.Diagnostics;
 namespace Assistant.Core.Activity;
 
 /// <summary>
-/// "Close while I play Riot games": is the Riot Client, League or Valorant open?
+/// "While I play Riot games": is League (its client or a match) or Valorant open?
 /// The names come from Windows' list of running programs (the same list Task Manager shows). No Riot process is
 /// opened, read or touched in any way.
 /// </summary>
 public static class RiotGames
 {
-    // Not Vanguard itself (vgtray, vgc): once installed it runs all the time, so the assistant could never start.
+    // Not Vanguard itself (vgtray, vgc) nor the Riot Client launcher: both stay running in the tray after the game is
+    // closed, so the assistant would never come back. The games and League's own client are what count.
     static readonly HashSet<string> Programs = new(StringComparer.OrdinalIgnoreCase)
     {
-        "RiotClientServices", "Riot Client", "RiotClientUx", "RiotClientUxRender",
         "LeagueClient", "LeagueClientUx", "LeagueClientUxRender", "League of Legends",
         "VALORANT", "VALORANT-Win64-Shipping",
     };
