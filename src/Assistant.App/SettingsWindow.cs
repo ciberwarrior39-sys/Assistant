@@ -1391,6 +1391,8 @@ public sealed class SettingsWindow : Window
             value => edited.GameModeEnabled = value));
         panel.Children.Add(Check("Hand-raise (a silent \"!\" when you seem stuck)", edited.HandRaiseEnabled,
             value => edited.HandRaiseEnabled = value));
+        panel.Children.Add(Check("Tell me when an app is stuck, or after the PC stopped unexpectedly", edited.NoticeTrouble,
+            value => edited.NoticeTrouble = value));
 
         panel.Children.Add(Heading("Moving and making files"));
         panel.Children.Add(Check("Automatic: move, rename and make files without asking first", edited.FileChangesWithoutAsking,

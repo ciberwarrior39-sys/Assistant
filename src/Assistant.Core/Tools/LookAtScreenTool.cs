@@ -95,12 +95,12 @@ public sealed partial class LookAtScreenTool(ILlmProvider visionModel, Func<Wind
 
         Keep(shot);
         string text = await AskAsync(VisionPrompt, question, shot.Jpeg, ct);
-        if (text.Length == 0) text = "I couldn't make anything out in that window.";
+        if (text.Length == 0) text = ReplyLanguage.T("I couldn't make anything out in that window.", "Не успях да различа нищо в този прозорец.");
 
         return new ToolOutcome($"The screen was looked at and answered: {text}")
         {
             Reply = text,
-            Notes = [$"Looked at: {shot.Description}"],
+            Notes = [$"{ReplyLanguage.T("Looked at", "Погледнах")}: {shot.Description}"],
             ScreenQuestion = question,
         };
     }

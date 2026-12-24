@@ -1,5 +1,6 @@
 using System.IO.Compression;
 using Assistant.Core.Understanding;
+using static Assistant.Core.ReplyLanguage;
 
 namespace Assistant.Core.Actions;
 
@@ -35,7 +36,7 @@ public static class ZipSafety
         {
             string path = name.Replace('\\', '/');
             if (path.StartsWith('/') || path.Contains(':') || path.Split('/').Contains(".."))
-                return new Report("it has files that would land outside its folder, a trick harmful zips use", [], []);
+                return new Report(T("it has files that would land outside its folder, a trick harmful zips use", "в него има файлове, които биха се озовали извън папката му (трик на вредни архиви)"), [], []);
             size += entrySize;
             packed += entryPacked;
             string file = Path.GetFileName(path);
@@ -43,7 +44,8 @@ public static class ZipSafety
         }
         // A "zip bomb": a small file that unpacks into enough to fill the disk.
         if (size > 10 * Gb || (size > Gb && size > 100 * Math.Max(packed, 1)))
-            return new Report($"it would unpack to {size / (double)Gb:0.#} GB from {Math.Max(packed, 1) / (1024.0 * 1024):0.#} MB, a trick (a \"zip bomb\") that fills the disk", [], []);
+            return new Report(T($"it would unpack to {size / (double)Gb:0.#} GB from {Math.Max(packed, 1) / (1024.0 * 1024):0.#} MB, a trick (a \"zip bomb\") that fills the disk",
+                                $"от {Math.Max(packed, 1) / (1024.0 * 1024):0.#} МБ ще се разархивира до {size / (double)Gb:0.#} ГБ: трик („zip бомба“), който пълни диска"), [], []);
         return new Report(null, programs, disguised);
     }
 
@@ -55,18 +57,21 @@ public static class ZipSafety
     {
         var lines = new List<string>
         {
-            threat == false ? "Windows Security checked it: nothing found."
-                            : "Windows Security couldn't check it (it may be turned off), so I only looked at the names inside.",
+            threat == false ? T("Windows Security checked it: nothing found.", "Сигурност в Windows го провери: не откри нищо.")
+                            : T("Windows Security couldn't check it (it may be turned off), so I only looked at the names inside.",
+                                "Сигурност в Windows не успя да го провери (може да е изключена), затова погледнах само имената вътре."),
         };
         if (report.Disguised.Count > 0)
-            lines.Add($"Warning: {Names(report.Disguised)} {(report.Disguised.Count == 1 ? "looks like a document but is a program" : "look like documents but are programs")}. Don't open {(report.Disguised.Count == 1 ? "it" : "them")}.");
+            lines.Add(T($"Warning: {Names(report.Disguised)} {(report.Disguised.Count == 1 ? "looks like a document but is a program" : "look like documents but are programs")}. Don't open {(report.Disguised.Count == 1 ? "it" : "them")}.",
+                        $"Внимание: {Names(report.Disguised)} {(report.Disguised.Count == 1 ? "прилича на документ, но е програма" : "приличат на документи, но са програми")}. Не {(report.Disguised.Count == 1 ? "го" : "ги")} отваряй."));
         if (report.Programs.Count > 0)
-            lines.Add($"It has {(report.Programs.Count == 1 ? "a program or script" : $"{report.Programs.Count} programs or scripts")} ({Names(report.Programs)}). Only run {(report.Programs.Count == 1 ? "it" : "them")} if you trust where the zip came from.");
+            lines.Add(T($"It has {(report.Programs.Count == 1 ? "a program or script" : $"{report.Programs.Count} programs or scripts")} ({Names(report.Programs)}). Only run {(report.Programs.Count == 1 ? "it" : "them")} if you trust where the zip came from.",
+                        $"Вътре има {(report.Programs.Count == 1 ? "програма или скрипт" : $"{report.Programs.Count} програми или скрипта")} ({Names(report.Programs)}). Стартирай {(report.Programs.Count == 1 ? "го" : "ги")} само ако имаш доверие на източника на архива."));
         return string.Join("\n", lines);
     }
 
     static string Names(IReadOnlyList<string> names) =>
-        string.Join(", ", names.Take(3)) + (names.Count > 3 ? $" and {names.Count - 3} more" : "");
+        string.Join(", ", names.Take(3)) + (names.Count > 3 ? T($" and {names.Count - 3} more", $" и още {names.Count - 3}") : "");
 
     // "invoice.pdf.exe", "photo.jpg   .scr": a program dressed up as a document or picture.
     static bool Disguise(string file) =>

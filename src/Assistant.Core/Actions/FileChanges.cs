@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Assistant.Core.Diagnostics;
+using static Assistant.Core.ReplyLanguage;
 
 namespace Assistant.Core.Actions;
 
@@ -109,13 +110,13 @@ public static class FilePlaces
 
     public static string? Problem(string path, string profile, string systemRoot, IEnumerable<string> denied)
     {
-        if (!Path.IsPathFullyQualified(path)) return "that isn't a full path";
+        if (!Path.IsPathFullyQualified(path)) return T("that isn't a full path", "това не е пълен път");
         string full = Path.GetFullPath(path).TrimEnd('\\');
-        if (denied.Any(folder => Under(full, folder))) return "it's in a folder Windows, a program or the assistant itself uses";
+        if (denied.Any(folder => Under(full, folder))) return T("it's in a folder Windows, a program or the assistant itself uses", "намира се в папка, която се ползва от Windows, от програма или от самия асистент");
         if (full.Split('\\').Skip(1).Any(part => part.StartsWith('.') || part.Equals("$Recycle.Bin", StringComparison.OrdinalIgnoreCase)
                                                  || part.Equals("System Volume Information", StringComparison.OrdinalIgnoreCase)))
-            return "it's a hidden or system folder";
-        if (Under(full, systemRoot) && !Under(full, profile)) return "on the Windows drive, only your own folders can be changed";
+            return T("it's a hidden or system folder", "това е скрита или системна папка");
+        if (Under(full, systemRoot) && !Under(full, profile)) return T("on the Windows drive, only your own folders can be changed", "на диска с Windows могат да се променят само твоите папки");
         return null;
     }
 
@@ -123,9 +124,9 @@ public static class FilePlaces
     {
         if (Problem(path, profile, systemRoot, denied) is { } problem) return problem;
         string full = Path.GetFullPath(path).TrimEnd('\\');
-        if (Path.GetPathRoot(full + "\\")?.TrimEnd('\\').Equals(full, StringComparison.OrdinalIgnoreCase) == true) return "it's a whole drive";
+        if (Path.GetPathRoot(full + "\\")?.TrimEnd('\\').Equals(full, StringComparison.OrdinalIgnoreCase) == true) return T("it's a whole drive", "това е цял диск");
         if (mainFolders.Any(folder => folder.Length > 0 && full.Equals(folder.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase)))
-            return "it's one of your main folders (Desktop, Documents…), which programs rely on";
+            return T("it's one of your main folders (Desktop, Documents…), which programs rely on", "това е една от основните ти папки (работен плот, „Документи“…), на които програмите разчитат");
         return null;
     }
 

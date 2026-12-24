@@ -45,7 +45,24 @@ public static partial class ActionParser
         (["focus", "do not disturb", "не безпокойте", "фокус"], "Notifications", "ms-settings:notifications"),
     ];
 
-    public static ActionIntent? Parse(string message)
+    public static ActionIntent? Parse(string message) =>
+        Read(message) is { } intent ? (ReplyLanguage.Bulgarian || ReplyLanguage.IsBulgarian(message) ? InBulgarian(intent) : intent) : null;
+
+    /// <summary>The same request, answered in Bulgarian (those that carry the language; the app knows it for the rest).</summary>
+    public static ActionIntent InBulgarian(ActionIntent intent) => intent switch
+    {
+        Trouble.TroubleIntent trouble => trouble with { Bulgarian = true },
+        PcCheckUp check => check with { Bulgarian = true },
+        VolumeChange volume => volume with { Bulgarian = true },
+        OpenSettings settings => settings with { Bulgarian = true },
+        PowerOff power => power with { Bulgarian = true },
+        SpeedTest test => test with { Bulgarian = true },
+        CleanUp cleanUp => cleanUp with { Bulgarian = true },
+        EmptyRecycleBin bin => bin with { Bulgarian = true },
+        _ => intent,
+    };
+
+    static ActionIntent? Read(string message)
     {
         string text = Courtesy(Spaces().Replace(message.Trim(), " "));
         if (text.Length == 0 || text.Length > 200) return null;
@@ -61,6 +78,7 @@ public static partial class ActionParser
         if (First(text, TempFiles)) return new CleanUp(CleanUpKind.TempFiles, Confirmed: false);
         if (First(text, OldInstallers)) return new CleanUp(CleanUpKind.OldInstallers, Confirmed: false);
         if (CheckUp(text) is { } checkUp) return checkUp;
+        if (Trouble.TroubleRequests.Parse(text) is { } trouble) return trouble; // "something's wrong", "no sound", "Word is stuck"
         if (Volume(text) is { } volume) return volume;
         if (Media(text) is { } media) return media;
         if (First(text, Lock)) return new LockPc();
@@ -226,13 +244,14 @@ public static partial class ActionParser
     static ActionIntent? CheckUp(string text)
     {
         if (text.Length > 120) return null;
+        bool bg = ReplyLanguage.Bulgarian || ReplyLanguage.IsBulgarian(text);
         // "speed test", "how fast is my internet": measured straight away. "My internet speed is so slow" is a complaint,
         // so it gets the whole check-up (which offers the speed test too).
-        if (SpeedRequest().IsMatch(text) && !Complaint().IsMatch(text)) return new SpeedTest();
-        if (InternetCheck().IsMatch(text)) return new PcCheckUp(CheckUpKind.Internet);
+        if (SpeedRequest().IsMatch(text) && !Complaint().IsMatch(text)) return new SpeedTest(bg);
+        if (InternetCheck().IsMatch(text)) return new PcCheckUp(CheckUpKind.Internet, bg);
         if (NotThePc().IsMatch(text)) return null;
-        if (SpaceCheck().IsMatch(text)) return new PcCheckUp(CheckUpKind.Space);
-        if (SpeedCheck().IsMatch(text)) return new PcCheckUp(CheckUpKind.Speed);
+        if (SpaceCheck().IsMatch(text)) return new PcCheckUp(CheckUpKind.Space, bg);
+        if (SpeedCheck().IsMatch(text)) return new PcCheckUp(CheckUpKind.Speed, bg);
         return null;
     }
 

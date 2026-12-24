@@ -1,10 +1,14 @@
 using System.Text.RegularExpressions;
+using static Assistant.Core.ReplyLanguage;
 
 namespace Assistant.Core;
 
 /// <summary>What the code found in a message: the warning signs (plain words) and where its links really go.</summary>
 public sealed record ScamReport(IReadOnlyList<string> Signs, IReadOnlyList<string> LinkHosts)
 {
+    /// <summary>The signs in English, for the model, when <see cref="Signs"/> are worded for a Bulgarian reader.</summary>
+    public IReadOnlyList<string>? EnglishSigns { get; init; }
+
     /// <summary>The first reply: what the code found, before any model has looked.</summary>
     public string Describe()
     {
@@ -12,14 +16,16 @@ public sealed record ScamReport(IReadOnlyList<string> Signs, IReadOnlyList<strin
         {
             Signs.Count switch
             {
-                0 => "I didn't find the usual scam signs in the text itself. That doesn't prove it's safe: some scams are written well.",
-                1 => "One sign scammers often use:",
-                _ => $"{Signs.Count} signs scammers often use:",
+                0 => T("I didn't find the usual scam signs in the text itself. That doesn't prove it's safe: some scams are written well.",
+                       "В самия текст не открих обичайните признаци за измама. Това не значи, че е безопасен: някои измами са добре написани."),
+                1 => T("One sign scammers often use:", "Един признак, типичен за измамите:"),
+                _ => T($"{Signs.Count} signs scammers often use:", $"{Signs.Count} признака, типични за измамите:"),
             },
         };
         lines.AddRange(Signs.Select(sign => "- " + sign));
         if (LinkHosts.Count > 0)
-            lines.Add($"Its link{(LinkHosts.Count == 1 ? " goes" : "s go")} to: {string.Join(", ", LinkHosts)}.");
+            lines.Add(T($"Its link{(LinkHosts.Count == 1 ? " goes" : "s go")} to: {string.Join(", ", LinkHosts)}.",
+                        $"{(LinkHosts.Count == 1 ? "Линкът води" : "Линковете водят")} към: {string.Join(", ", LinkHosts)}."));
         return string.Join("\n", lines);
     }
 
@@ -27,7 +33,7 @@ public sealed record ScamReport(IReadOnlyList<string> Signs, IReadOnlyList<strin
     public string ForModel() =>
         Signs.Count == 0
             ? "A checker found none of the common warning signs in it."
-            : "Warning signs a checker found in it: " + string.Join(" ", Signs);
+            : "Warning signs a checker found in it: " + string.Join(" ", EnglishSigns ?? Signs);
 }
 
 /// <summary>
@@ -41,25 +47,37 @@ public sealed record ScamReport(IReadOnlyList<string> Signs, IReadOnlyList<strin
 public static partial class ScamSigns
 {
     /// <summary>The same advice under every verdict, from code rather than a model, so it's always there.</summary>
-    public const string Advice =
+    public static string Advice => T(
         "When unsure: don't click links, don't reply and don't pay. Open the company's own app or type its website " +
-        "yourself, or call the number on your card or bill. A real company never asks for passwords or codes by message.";
+        "yourself, or call the number on your card or bill. A real company never asks for passwords or codes by message.",
+        "Ако се колебаеш: не отваряй линкове, не отговаряй и не плащай. Отвори приложението на самата фирма или напиши " +
+        "сайта ѝ сам, или се обади на номера от картата или сметката си. Истинска фирма никога не иска пароли или кодове със съобщение.");
 
     const int MaxSigns = 6;
     const int MaxQuote = 40;
 
-    static readonly (Regex Pattern, string Sign)[] TextSigns =
+    static readonly (Regex Pattern, string Sign, string Bulgarian)[] TextSigns =
     [
-        (Hurry(), "It rushes you or threatens a block{0}. Scammers hurry you so you don't stop to think."),
-        (Secrets(), "It asks for a password, code or card details{0}. Real companies never ask for these by message."),
-        (Fee(), "It wants a small fee or payment to release a parcel{0}: a common delivery scam."),
-        (Prize(), "It promises a prize, refund or money you weren't expecting{0}."),
-        (OddPayment(), "It mentions gift cards, crypto or a money transfer{0}: payments that can't be reversed."),
-        (RemoteControl(), "It mentions a remote-control app{0}, which would let a stranger use your PC."),
-        (NewNumber(), "Someone says they have a new number{0}. If they ask for money, call their old number first."),
-        (MoneyAsk(), "It asks you to send money{0}."),
-        (VerifyDetails(), "It asks you to verify or update your account or payment details{0}, usually through a link."),
-        (EasyMoney(), "It promises guaranteed or easy money{0}."),
+        (Hurry(), "It rushes you or threatens a block{0}. Scammers hurry you so you don't stop to think.",
+            "Притиска те или те плаши с блокиране{0}. Измамниците те припират, за да не се замислиш."),
+        (Secrets(), "It asks for a password, code or card details{0}. Real companies never ask for these by message.",
+            "Иска парола, код или данни от карта{0}. Истинските фирми никога не ги искат със съобщение."),
+        (Fee(), "It wants a small fee or payment to release a parcel{0}: a common delivery scam.",
+            "Иска малка такса или плащане, за да освободи пратка{0}: честа измама с доставки."),
+        (Prize(), "It promises a prize, refund or money you weren't expecting{0}.",
+            "Обещава награда, възстановена сума или пари, които не очакваш{0}."),
+        (OddPayment(), "It mentions gift cards, crypto or a money transfer{0}: payments that can't be reversed.",
+            "Споменава ваучери, крипто или паричен превод{0}: плащания, които не могат да се върнат."),
+        (RemoteControl(), "It mentions a remote-control app{0}, which would let a stranger use your PC.",
+            "Споменава програма за отдалечен достъп{0}, с която непознат може да управлява компютъра ти."),
+        (NewNumber(), "Someone says they have a new number{0}. If they ask for money, call their old number first.",
+            "Някой твърди, че е с нов номер{0}. Ако поиска пари, първо се обади на стария."),
+        (MoneyAsk(), "It asks you to send money{0}.",
+            "Иска да пратиш пари{0}."),
+        (VerifyDetails(), "It asks you to verify or update your account or payment details{0}, usually through a link.",
+            "Иска да потвърдиш или обновиш данни за акаунт или плащане{0}, обикновено през линк."),
+        (EasyMoney(), "It promises guaranteed or easy money{0}.",
+            "Обещава гарантирана печалба или лесни пари{0}."),
     ];
 
     // Brands scammers pretend to be, by the word in an address, and their own sites.
@@ -121,16 +139,17 @@ public static partial class ScamSigns
     public static ScamReport Check(string text)
     {
         string lower = text.ToLowerInvariant();
-        var signs = new List<string>();
+        var signs = new List<(string English, string Bulgarian)>();
 
-        foreach ((Regex pattern, string sign) in TextSigns)
+        foreach ((Regex pattern, string sign, string bulgarian) in TextSigns)
         {
             Match match = pattern.Match(lower);
             if (!match.Success) continue;
             // The words as written, when lowercasing kept the length (it does for Latin and Cyrillic).
             string quote = lower.Length == text.Length ? text.Substring(match.Index, match.Length) : match.Value;
             quote = quote.Trim();
-            signs.Add(string.Format(sign, quote.Length is > 0 and <= MaxQuote ? $" (\"{quote}\")" : ""));
+            bool quoted = quote.Length is > 0 and <= MaxQuote;
+            signs.Add((string.Format(sign, quoted ? $" (\"{quote}\")" : ""), string.Format(bulgarian, quoted ? $" („{quote}“)" : "")));
         }
 
         var hosts = new List<string>();
@@ -141,10 +160,14 @@ public static partial class ScamSigns
             signs.AddRange(LinkSigns(host, link.Value));
         }
 
-        return new ScamReport(signs.Distinct().Take(MaxSigns).ToList(), hosts.Take(5).ToList());
+        var kept = signs.Distinct().Take(MaxSigns).ToList();
+        return new ScamReport(kept.Select(sign => T(sign.English, sign.Bulgarian)).ToList(), hosts.Take(5).ToList())
+        {
+            EnglishSigns = kept.Select(sign => sign.English).ToList(),
+        };
     }
 
-    static IEnumerable<string> LinkSigns(string host, string link)
+    static IEnumerable<(string English, string Bulgarian)> LinkSigns(string host, string link)
     {
         string site = Site(host);
         // The site's own name ("secure-login" in paypal.secure-login.com), and what comes in front of it ("paypal"):
@@ -162,23 +185,33 @@ public static partial class ScamSigns
                 || sites.Any(brandSite => ("." + front + ".").Contains("." + brandSite + ".", StringComparison.Ordinal)) // paypal.com.evil.xyz
                 || (!PagesAboutOthers.Contains(site) && pathParts.Any(part => words.Any(word => !OwnNameOnly(word) && Names(part, word)))))
             {
-                yield return $"A link has \"{name}\" in it but goes to {host}, which isn't {name}'s own site.";
+                yield return ($"A link has \"{name}\" in it but goes to {host}, which isn't {name}'s own site.",
+                              $"В един линк пише „{InBulgarian(name)}“, но той води към {host}, който не е техният сайт.");
                 break;
             }
             // "steamcommunlty", "paypa1", "arnazon": a letter or two off a brand's name, in the site's own name only.
             if (own.Any(part => words.Any(word => LooksLike(part, word))))
             {
-                yield return $"A link ({host}) is spelled almost like {name}'s address, but isn't it.";
+                yield return ($"A link ({host}) is spelled almost like {name}'s address, but isn't it.",
+                              $"Един линк ({host}) е изписан почти като адреса на {InBulgarian(name)}, но не е той.");
                 break;
             }
         }
-        if (Shorteners.Contains(site)) yield return $"A shortened link ({site}) hides where it really goes.";
-        if (IpAddress().IsMatch(host)) yield return "A link goes to a bare number address instead of a website name.";
-        if (host.Contains("xn--", StringComparison.Ordinal)) yield return $"A link ({host}) uses look-alike letters that copy a real address.";
-        if (RiskyEndings.Contains(host[(host.LastIndexOf('.') + 1)..])) yield return $"A link ends in .{host[(host.LastIndexOf('.') + 1)..]}, an address ending that's cheap and common in scams.";
+        if (Shorteners.Contains(site)) yield return ($"A shortened link ({site}) hides where it really goes.", $"Съкратен линк ({site}) крие къде води всъщност.");
+        if (IpAddress().IsMatch(host)) yield return ("A link goes to a bare number address instead of a website name.", "Един линк води към гол числов адрес вместо към име на сайт.");
+        if (host.Contains("xn--", StringComparison.Ordinal)) yield return ($"A link ({host}) uses look-alike letters that copy a real address.", $"Един линк ({host}) използва подвеждащи букви, за да прилича на истински адрес.");
+        if (RiskyEndings.Contains(host[(host.LastIndexOf('.') + 1)..])) yield return ($"A link ends in .{host[(host.LastIndexOf('.') + 1)..]}, an address ending that's cheap and common in scams.",
+                          $"Един линк завършва на .{host[(host.LastIndexOf('.') + 1)..]} – евтино окончание, често срещано при измами.");
         if (link.Contains('@') && !link.StartsWith("mailto", StringComparison.Ordinal) && Authority(link).Contains('@'))
-            yield return "A link hides its real address after an @ sign.";
+            yield return ("A link hides its real address after an @ sign.", "Един линк крие истинския си адрес след знака @.");
     }
+
+    static string InBulgarian(string brand) => brand switch
+    {
+        "the tax agency (НАП)" => "НАП",
+        "Bulgarian Posts" => "Български пощи",
+        _ => brand,
+    };
 
     // What scammers add to a brand's name in one word ("paypalsecure", "amazonlogin"). A longer everyday word that only
     // starts the same ("steamboat", "applebees") isn't the brand.

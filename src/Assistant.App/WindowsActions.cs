@@ -9,10 +9,13 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Win32;
 using NAudio.CoreAudioApi;
+using Assistant.Core;
 using Assistant.Core.Actions;
 using Assistant.Core.Diagnostics;
 using Assistant.Core.Search;
+using Assistant.Core.Trouble;
 using Assistant.Core.Understanding;
+using static Assistant.Core.ReplyLanguage;
 
 namespace Assistant.App;
 
@@ -68,19 +71,19 @@ public sealed partial class WindowsActions(
                 OpenSettings settings => Settings(settings),
                 LockPc => Lock(),
                 PowerOff power => Power(power),
-                CancelPowerOff => CancelPower(),
+                CancelPowerOff cancel => CancelPower(cancel.Bulgarian),
                 BatteryLevel => Battery(),
-                CloseNamed named => await CheckUp.CloseByNameAsync(named.Name, gameMode(), ct),
+                CloseNamed named => await CheckUp.CloseByNameAsync(named.Name, gameMode(), ReplyLanguage.Bulgarian, ct),
                 SetTheme theme => Theme(theme.Dark),
                 SwitchTheme => Theme(!IsDark()),
                 TakeScreenshot => await ScreenshotAsync(ct),
-                EmptyRecycleBin bin => RecycleBin(bin.Confirmed),
-                PcCheckUp { Kind: CheckUpKind.Speed } => await CheckUp.SpeedAsync(gameMode(), ct),
-                PcCheckUp { Kind: CheckUpKind.Space } => await CheckUp.SpaceAsync(ct),
-                PcCheckUp { Kind: CheckUpKind.Internet } => await InternetCheck.CheckAsync(ct),
-                FlushDns => await InternetCheck.FlushDnsAsync(ct),
-                SpeedTest => await InternetCheck.SpeedTestAsync(ct),
-                OpenWebPage page => OpenSite(page.Url),
+                EmptyRecycleBin bin => RecycleBin(bin.Confirmed, bin.Bulgarian),
+                PcCheckUp { Kind: CheckUpKind.Speed } check => await CheckUp.SpeedAsync(gameMode(), check.Bulgarian, ct),
+                PcCheckUp { Kind: CheckUpKind.Space } check => await CheckUp.SpaceAsync(check.Bulgarian, ct),
+                PcCheckUp { Kind: CheckUpKind.Internet } check => await InternetCheck.CheckAsync(check.Bulgarian, ct),
+                FlushDns flush => await InternetCheck.FlushDnsAsync(flush.Bulgarian, ct),
+                SpeedTest test => await InternetCheck.SpeedTestAsync(test.Bulgarian, ct),
+                OpenWebPage page => OpenSite(page.Url, page.Bulgarian),
                 BackupIntent backup => backups.Handle(backup),
                 CopyRequest copy => await CopyAsync(copy, ct),
                 CopyFile file => await CopyIntoAsync(file.Source, file.Folder),
@@ -93,15 +96,17 @@ public sealed partial class WindowsActions(
                 UndoFileChange undo => await UndoAsync(undo),
                 OpenFoundFile found => OpenFound(found),
                 CloseApp app => await CheckUp.CloseAsync(app, ct),
+                FileInUseCheck file => await InUseAsync(file, ct),
+                TroubleIntent trouble => await Troubleshooter.RunAsync(trouble, gameMode(), ct),
                 StartupApp startup => CheckUp.SetStartup(startup),
-                CleanUp { Confirmed: false } cleanUp => await CheckUp.AskToCleanAsync(cleanUp.Kind, ct),
+                CleanUp { Confirmed: false } cleanUp => await CheckUp.AskToCleanAsync(cleanUp.Kind, cleanUp.Bulgarian, ct),
                 CleanUp cleanUp => await CheckUp.CleanAsync(cleanUp, ct),
                 _ => null,
             };
         }
         catch (OperationCanceledException)
         {
-            return new ActionReply("That was stopped before it finished.");
+            return new ActionReply(InBulgarian(intent) || ReplyLanguage.Bulgarian ? "Беше спряно, преди да приключи." : "That was stopped before it finished.");
         }
         catch (Exception ex) when (ex is Win32Exception or IOException or UnauthorizedAccessException or COMException
                                        or InvalidOperationException or ExternalException or ArgumentException
@@ -110,9 +115,16 @@ public sealed partial class WindowsActions(
                                        or System.Net.NetworkInformation.PingException)
         {
             DiagnosticLog.Error($"Action {intent.GetType().Name} failed", ex);
-            return new ActionReply($"That didn't work: {ex.Message}");
+            // .NET's own message is English: in Bulgarian it stays in the log only.
+            return new ActionReply(InBulgarian(intent) || ReplyLanguage.Bulgarian ? "Не се получи. Опитай пак." : $"That didn't work: {ex.Message}");
         }
     }
+
+    // The check-ups and their buttons, when asked for in Bulgarian: their errors are Bulgarian too.
+    static bool InBulgarian(ActionIntent intent) => intent is TroubleIntent { Bulgarian: true } or VolumeChange { Bulgarian: true }
+        or PowerOff { Bulgarian: true } or CancelPowerOff { Bulgarian: true } or PcCheckUp { Bulgarian: true } or CloseApp { Bulgarian: true }
+        or StartupApp { Bulgarian: true } or CleanUp { Bulgarian: true } or EmptyRecycleBin { Bulgarian: true }
+        or FlushDns { Bulgarian: true } or SpeedTest { Bulgarian: true } or OpenWebPage { Bulgarian: true } or OpenSettings { Bulgarian: true };
 
     // ---- Open ----------------------------------------------------------------------------------------------------
 
@@ -122,19 +134,19 @@ public sealed partial class WindowsActions(
     {
         string name = target.Name;
         if (FilePlaces.IsLatestDownload(name)) // a program asks "Run it?" first, like any file opened by words
-            return NewestDownload() is { } newest ? OpenFound(new OpenFoundFile(newest, Reveal: false)) : new ActionReply("There are no files in your Downloads folder.");
+            return NewestDownload() is { } newest ? OpenFound(new OpenFoundFile(newest, Reveal: false)) : new ActionReply(ReplyLanguage.Bulgarian ? "В папката „Изтегляния“ няма файлове." : "There are no files in your Downloads folder.");
         switch (target.Kind)
         {
             case OpenKind.Folder:
                 return Folder(name) is { } onlyFolder ? OpenFolder(onlyFolder) : null;
             case OpenKind.Site:
-                return Address(name) is { } onlySite ? OpenSite(onlySite) : null;
+                return Address(name) is { } onlySite ? OpenSite(onlySite, ReplyLanguage.Bulgarian) : null;
         }
 
         if (target.Kind == OpenKind.Any)
         {
             if (Folder(name) is { } folder) return OpenFolder(folder);
-            if (name.Contains('.') && Address(name) is { } typed) return OpenSite(typed); // "github.com"
+            if (name.Contains('.') && Address(name) is { } typed) return OpenSite(typed, ReplyLanguage.Bulgarian); // "github.com"
         }
 
         // An installed app, unless it's a well-known website and only a weak match ("gmail" isn't the Mail app).
@@ -143,36 +155,36 @@ public sealed partial class WindowsActions(
         if (apps.Count > 0 && !(knownSite && score < 80))
         {
             if (apps.Count == 1) return Launch(apps[0]);
-            return new ActionReply($"Several apps match \"{name}\". Which one?")
+            return new ActionReply(ReplyLanguage.Bulgarian ? $"Няколко програми съвпадат с „{name}“. Коя точно?" : $"Several apps match \"{name}\". Which one?")
             {
-                Options = [.. apps.Select(app => new ActionOption(app.Name, new LaunchApp(app.Name, app.Id))), new ActionOption("Cancel", null)],
+                Options = [.. apps.Select(app => new ActionOption(app.Name, new LaunchApp(app.Name, app.Id))), new ActionOption(ReplyLanguage.Bulgarian ? "Отказ" : "Cancel", null)],
             };
         }
 
-        if (target.Kind != OpenKind.App && Address(name) is { } site) return OpenSite(site); // "youtube"
+        if (target.Kind != OpenKind.App && Address(name) is { } site) return OpenSite(site, ReplyLanguage.Bulgarian); // "youtube"
         return null; // not something to open: file search may know it ("open my CV")
     }
 
-    static ActionReply OpenFolder(string folder)
+    ActionReply OpenFolder(string folder)
     {
         Shell.OpenFolder(folder);
         string leaf = Path.GetFileName(folder.TrimEnd('\\'));
-        return new ActionReply($"Opened {(leaf.Length > 0 ? leaf : folder)}.");
+        return new ActionReply($"{(ReplyLanguage.Bulgarian ? "Отворих" : "Opened")} {(leaf.Length > 0 ? leaf : folder)}.");
     }
 
-    static ActionReply Launch(InstalledApp app)
+    ActionReply Launch(InstalledApp app)
     {
         AppCatalog.Launch(app);
-        return new ActionReply($"Opening {app.Name}.");
+        return new ActionReply($"{(ReplyLanguage.Bulgarian ? "Отварям" : "Opening")} {app.Name}.");
     }
 
-    static ActionReply OpenSite(string url)
+    static ActionReply OpenSite(string url, bool bg = false)
     {
         // Web addresses only, whoever asked: anything else given to Windows this way could start a program.
         if (!Uri.TryCreate(url, UriKind.Absolute, out Uri? address) || address.Scheme is not ("http" or "https"))
-            return new ActionReply("That isn't a web address, so I didn't open it.");
+            return new ActionReply(bg ? "Това не е уеб адрес, затова не го отворих." : "That isn't a web address, so I didn't open it.");
         using Process? _ = Process.Start(new ProcessStartInfo(address.AbsoluteUri) { UseShellExecute = true });
-        return new ActionReply($"Opened {new Uri(url).Host} in your browser.");
+        return new ActionReply(bg ? $"Отворих {new Uri(url).Host} в браузъра ти." : $"Opened {new Uri(url).Host} in your browser.");
     }
 
     // A known site name, or something that looks like a web address. Only http(s) is ever opened.
@@ -219,33 +231,33 @@ public sealed partial class WindowsActions(
 
     // ---- A file from a list in the chat ("open the second one", "show it in the folder") --------------------------
 
-    static ActionReply OpenFound(OpenFoundFile found)
+    ActionReply OpenFound(OpenFoundFile found)
     {
         bool folder = Directory.Exists(found.Path);
         string name = folder ? new DirectoryInfo(found.Path).Name : Path.GetFileName(found.Path);
         if (!folder && !File.Exists(found.Path))
-            return new ActionReply($"{name} isn't there anymore. It may have been moved, renamed or deleted.");
+            return new ActionReply(ReplyLanguage.Bulgarian ? $"{name} вече не е там. Може да е преместен, преименуван или изтрит." : $"{name} isn't there anymore. It may have been moved, renamed or deleted.");
 
         if (folder)
         {
             Shell.OpenFolder(found.Path);
-            return new ActionReply($"Opened {name}.");
+            return new ActionReply($"{(ReplyLanguage.Bulgarian ? "Отворих" : "Opened")} {name}.");
         }
         if (found.Reveal)
         {
             Shell.RevealFile(found.Path);
-            return new ActionReply($"Here's {name} in its folder.");
+            return new ActionReply(ReplyLanguage.Bulgarian ? $"Ето {name} в папката му." : $"Here's {name} in its folder.");
         }
         // Opening a program or script runs it: only after a press of "Run it", never from words alone.
         if (FileFollowUps.Runs(found.Path) && !found.Confirmed)
-            return new ActionReply($"{name} is a program or script, so opening it runs it. Run it?")
+            return new ActionReply(ReplyLanguage.Bulgarian ? $"{name} е програма или скрипт и ако се отвори, ще се стартира. Да го стартирам ли?" : $"{name} is a program or script, so opening it runs it. Run it?")
             {
-                Options = [new ActionOption("Run it", found with { Confirmed = true }), new ActionOption("Cancel", null)],
+                Options = [new ActionOption(ReplyLanguage.Bulgarian ? "Стартирай го" : "Run it", found with { Confirmed = true }), new ActionOption(ReplyLanguage.Bulgarian ? "Отказ" : "Cancel", null)],
             };
 
         Shell.OpenFile(found.Path);
         DiagnosticLog.Info("Opened a file from the chat by words");
-        return new ActionReply($"Opening {name}.");
+        return new ActionReply($"{(ReplyLanguage.Bulgarian ? "Отварям" : "Opening")} {name}.");
     }
 
     // ---- Copying a file somewhere ("make a backup of my CV on the desktop") ---------------------------------------
@@ -269,12 +281,12 @@ public sealed partial class WindowsActions(
         if (missing is not null || found.Count == 0) return missing;
         if (found.Count == 1) return await CopyIntoAsync(found[0], folder);
 
-        return new ActionReply($"Several files match \"{copy.What}\". Which one should I copy to {FolderLabel(folder)}?")
+        return new ActionReply(T($"Several files match \"{copy.What}\". Which one should I copy to {FolderLabel(folder)}?", $"Няколко файла съвпадат с „{copy.What}“. Кой да копирам {InFolder(folder)}?"))
         {
             Files = found.Select(path => new FileHit(path, File.GetLastWriteTime(path))).ToList(),
             Options = [.. found.Take(4).Select(path => new ActionOption(
                 $"{Path.GetFileName(path)} ({Shorten(Path.GetDirectoryName(path) ?? "", 30)})", new CopyFile(path, folder))),
-                new ActionOption("Cancel", null)],
+                new ActionOption(T("Cancel", "Отказ"), null)],
         };
     }
 
@@ -286,17 +298,17 @@ public sealed partial class WindowsActions(
         if (source is null && Pronoun().IsMatch(what.Trim()))
         {
             if (changeLog.Find(null, DateTime.Now) is { } last && DateTime.Now - last.At < TimeSpan.FromMinutes(10)) source = last.To;
-            else return ([], new ActionReply("Which file or folder do you mean? Say its name, or find it first (\"find my CV\")."));
+            else return ([], new ActionReply(T("Which file or folder do you mean? Say its name, or find it first (\"find my CV\").", "Кой файл или папка имаш предвид? Кажи името или първо го намери („намери CV-то ми“).")));
         }
         if (source is null && FilePlaces.IsLatestDownload(what))
         {
-            if (NewestDownload() is not { } newest) return ([], new ActionReply("There are no files in your Downloads folder."));
+            if (NewestDownload() is not { } newest) return ([], new ActionReply(T("There are no files in your Downloads folder.", "В папката „Изтегляния“ няма файлове.")));
             source = newest;
         }
         if (source is not null)
         {
             if (File.Exists(source) || Directory.Exists(source)) return ([source], null);
-            return ([], new ActionReply("That isn't there anymore."));
+            return ([], new ActionReply(T("That isn't there anymore.", "Това вече го няма там.")));
         }
         string[] words = WordRegex().Matches(what.ToLowerInvariant())
             .Select(match => match.Value.Trim('-'))
@@ -310,26 +322,57 @@ public sealed partial class WindowsActions(
         if (found.Count == 0)
         {
             FileSearchResult result = await files.SearchAsync(new FileSearchQuery(words, [], null, 5, folders), ct);
-            if (!result.Available) return ([], new ActionReply($"File search isn't working right now ({result.Problem}), so I can't find {what}."));
+            if (!result.Available) return ([], new ActionReply(T($"File search isn't working right now ({result.Problem}), so I can't find {what}.", $"Търсенето на файлове не работи в момента, затова не мога да намеря {what}.")));
             found = result.Files.Select(file => file.FullPath).Where(path => folders ? Directory.Exists(path) : File.Exists(path)).ToList();
         }
         if (found.Count > 0) return (found, null);
-        return ([], new ActionReply($"I couldn't find a {(folders ? "folder" : "file")} matching \"{what}\". Try its name, like \"CV.pdf\"."));
+        return ([], new ActionReply(T($"I couldn't find a {(folders ? "folder" : "file")} matching \"{what}\". Try its name, like \"CV.pdf\".",
+                                     $"Не намерих {(folders ? "папка, която" : "файл, който")} да отговаря на „{what}“. Опитай с името, например „CV.pdf“.")));
     }
+
+    // "I can't delete report.docx": the file, then the program that has it open.
+    async Task<ActionReply?> InUseAsync(FileInUseCheck file, CancellationToken ct)
+    {
+        bool bg = file.Bulgarian;
+        if (file.What.Length == 0 && file.Source is null)
+            return new ActionReply(bg ? "Кой файл? Напиши името му, например „не мога да изтрия report.docx“." : "Which file? Say its name, like \"I can't delete report.docx\".");
+        if (file.Source is null && Pronoun().IsMatch(file.What)) return null; // "it" that no list in the chat explained
+        if (file.Source is not null) return await FileInUse.CheckAsync(file.Source, bg, gameMode(), ct);
+
+        bool folder = FolderWord().IsMatch(file.What);
+        (List<string> found, ActionReply? missing) = await FindAsync(file.What, null, folder, ct);
+        if (found.Count == 0)
+        {
+            // Without a file's ending it may not have been about a file here at all ("I can't delete the photo"): other help answers.
+            if (missing is null || !file.ForSure && !Path.HasExtension(file.What)) return null;
+            return bg ? new ActionReply($"Не успях да намеря „{file.What}“. Провери името му или го намери първо („намери {file.What}“).") : missing;
+        }
+        if (found.Count == 1) return await FileInUse.CheckAsync(found[0], bg, gameMode(), ct);
+        return new ActionReply(bg ? $"Няколко съвпадат с „{file.What}“. Кой точно?" : $"Several match \"{file.What}\". Which one?")
+        {
+            Files = found.Select(path => new FileHit(path, File.GetLastWriteTime(path))).ToList(),
+            Options = [.. found.Take(4).Select(path => new ActionOption($"{Path.GetFileName(path)} ({Shorten(Path.GetDirectoryName(path) ?? "", 30)})", file with { Source = path })),
+                       new ActionOption(bg ? "Отказ" : "Cancel", null)],
+        };
+    }
+
+    [GeneratedRegex(@"\b(?:folder|directory)\b|папк", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex FolderWord();
 
     // Copies a file into a folder, next to anything already there: "CV.pdf", then "CV (copy).pdf", "CV (copy 2).pdf".
     static async Task<ActionReply> CopyIntoAsync(string source, string folder)
     {
-        if (!File.Exists(source)) return new ActionReply("That file isn't there anymore.");
-        if (!Directory.Exists(folder)) return new ActionReply($"{folder} isn't there anymore (a drive may have been unplugged).");
+        if (!File.Exists(source)) return new ActionReply(T("That file isn't there anymore.", "Този файл вече го няма."));
+        if (!Directory.Exists(folder)) return Unplugged(folder);
         string name = Path.GetFileNameWithoutExtension(source), extension = Path.GetExtension(source);
         string target = Path.Combine(folder, name + extension);
         for (int n = 1; File.Exists(target); n++)
             target = Path.Combine(folder, $"{name} (copy{(n == 1 ? "" : " " + n)}){extension}");
         await Task.Run(() => File.Copy(source, target)); // a big video copies for a while: off the UI thread
         DiagnosticLog.Info("Copied a file from the chat");
-        return new ActionReply($"Copied {Path.GetFileName(source)} to {FolderLabel(folder)}" +
-                               (Path.GetFileName(target) == Path.GetFileName(source) ? "." : $" as {Path.GetFileName(target)} (one with that name was already there)."))
+        return new ActionReply(T($"Copied {Path.GetFileName(source)} to {FolderLabel(folder)}", $"Копирах {Path.GetFileName(source)} {InFolder(folder)}") +
+                               (Path.GetFileName(target) == Path.GetFileName(source) ? "."
+                                    : T($" as {Path.GetFileName(target)} (one with that name was already there).", $" като {Path.GetFileName(target)} (там вече имаше файл с това име).")))
         {
             Files = [new FileHit(target, File.GetLastWriteTime(target))],
         };
@@ -421,7 +464,7 @@ public sealed partial class WindowsActions(
         } + Uri.EscapeDataString(query);
         using Process? _ = Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
         string name = engine switch { "duckduckgo" => "DuckDuckGo", "bing" => "Bing", _ => "Google" };
-        return new ActionReply($"Searching {name} for \"{query}\" in your browser.");
+        return new ActionReply(ReplyLanguage.Bulgarian ? $"Търся „{query}“ в {name} в браузъра ти." : $"Searching {name} for \"{query}\" in your browser.");
     }
 
     ActionReply Settings(OpenSettings page)
@@ -429,9 +472,10 @@ public sealed partial class WindowsActions(
         if (page.Link == ActionParser.AssistantSettings)
         {
             openAssistantSettings();
-            return new ActionReply("Here are my settings. For Windows' own, say \"Windows settings\".");
+            return new ActionReply(page.Bulgarian ? "Ето моите настройки. За тези на Windows кажи „настройки на Windows“." : "Here are my settings. For Windows' own, say \"Windows settings\".");
         }
         using Process? _ = Process.Start(new ProcessStartInfo(page.Link) { UseShellExecute = true });
+        if (page.Bulgarian) return new ActionReply("Отворих настройките на Windows.");
         return new ActionReply(page.Link == "ms-settings:" ? "Opened Windows Settings." : $"Opened {page.Page} settings.");
     }
 
@@ -447,13 +491,13 @@ public sealed partial class WindowsActions(
         switch (change.Op)
         {
             case VolumeOp.Query:
-                return new ActionReply(volume.Mute ? $"The sound is muted (volume {now}%)." : $"The volume is at {now}%.");
+                return new ActionReply(change.Bulgarian ? (volume.Mute ? $"Звукът е заглушен (сила {now}%)." : $"Звукът е на {now}%.") : volume.Mute ? $"The sound is muted (volume {now}%)." : $"The volume is at {now}%.");
             case VolumeOp.Mute:
                 volume.Mute = true;
-                return new ActionReply("Muted.");
+                return new ActionReply(change.Bulgarian ? "Заглуших звука." : "Muted.");
             case VolumeOp.Unmute:
                 volume.Mute = false;
-                return new ActionReply($"Sound is back on, at {now}%.");
+                return new ActionReply(change.Bulgarian ? $"Звукът е пуснат отново, на {now}%." : $"Sound is back on, at {now}%.");
         }
 
         int target = change.Op switch
@@ -465,12 +509,12 @@ public sealed partial class WindowsActions(
         target = Math.Clamp(target, 0, 100);
         volume.MasterVolumeLevelScalar = target / 100f;
         if (target > 0 && volume.Mute) volume.Mute = false;
-        return new ActionReply($"Volume {target}%.");
+        return new ActionReply(change.Bulgarian ? $"Звук: {target}%." : $"Volume {target}%.");
     }
 
     // The same command a media key turns into: sent to the assistant's own window, which passes it on unhandled, so
     // Windows routes it to whatever is playing (Spotify, a browser tab…) exactly as it does for the keyboard's media keys.
-    static ActionReply Media(MediaOp op, IntPtr window)
+    ActionReply Media(MediaOp op, IntPtr window)
     {
         int command = op switch
         {
@@ -478,22 +522,22 @@ public sealed partial class WindowsActions(
             MediaOp.Previous => AppCommandPreviousTrack,
             _ => AppCommandPlayPause,
         };
-        if (window == IntPtr.Zero) return new ActionReply("I couldn't reach the media controls.");
+        if (window == IntPtr.Zero) return new ActionReply(ReplyLanguage.Bulgarian ? "Не успях да управлявам музиката." : "I couldn't reach the media controls.");
         SendMessage(window, WmAppCommand, window, (IntPtr)(command << 16));
         return new ActionReply(op switch
         {
-            MediaOp.Next => "Next track.",
-            MediaOp.Previous => "Previous track.",
-            _ => "Play/pause.",
+            MediaOp.Next => ReplyLanguage.Bulgarian ? "Следваща песен." : "Next track.",
+            MediaOp.Previous => ReplyLanguage.Bulgarian ? "Предишна песен." : "Previous track.",
+            _ => ReplyLanguage.Bulgarian ? "Пускане/пауза." : "Play/pause.",
         });
     }
 
     // ---- System --------------------------------------------------------------------------------------------------
 
-    static ActionReply Lock()
+    ActionReply Lock()
     {
         if (!LockWorkStation()) throw new Win32Exception(Marshal.GetLastWin32Error());
-        return new ActionReply("Locked.");
+        return new ActionReply(ReplyLanguage.Bulgarian ? "Заключих компютъра." : "Locked.");
     }
 
     const int PowerOffSeconds = 20;
@@ -502,26 +546,29 @@ public sealed partial class WindowsActions(
     // unsaved work holds it up and asks, the same as Start > Power.
     static ActionReply Power(PowerOff power)
     {
-        string what = power.Restart ? "Restart" : "Shut down";
+        bool bg = power.Bulgarian;
+        string what = bg ? (power.Restart ? "Рестартирай" : "Изключи") : power.Restart ? "Restart" : "Shut down";
         if (!power.Confirmed)
         {
-            return new ActionReply($"{what} the PC? Save your work first: everything that's open gets closed.")
+            return new ActionReply(bg ? $"Да {(power.Restart ? "рестартирам" : "изключа")} ли компютъра? Първо запази работата си: всичко отворено ще се затвори."
+                                      : $"{what} the PC? Save your work first: everything that's open gets closed.")
             {
-                Options = [new ActionOption(what, power with { Confirmed = true }), new ActionOption("Cancel", null)],
+                Options = [new ActionOption(what, power with { Confirmed = true }), new ActionOption(bg ? "Отказ" : "Cancel", null)],
             };
         }
         RunShutdown($"{(power.Restart ? "/r" : "/s")} /t {PowerOffSeconds}");
         DiagnosticLog.Info(power.Restart ? "Restart asked for from the chat" : "Shut down asked for from the chat");
-        return new ActionReply($"{(power.Restart ? "Restarting" : "Shutting down")} in {PowerOffSeconds} seconds.")
+        return new ActionReply(bg ? $"Компютърът ще се {(power.Restart ? "рестартира" : "изключи")} след {PowerOffSeconds} секунди."
+                                  : $"{(power.Restart ? "Restarting" : "Shutting down")} in {PowerOffSeconds} seconds.")
         {
-            Options = [new ActionOption("Stop it", new CancelPowerOff())],
+            Options = [new ActionOption(bg ? "Спри го" : "Stop it", new CancelPowerOff(bg))],
         };
     }
 
-    static ActionReply CancelPower()
+    static ActionReply CancelPower(bool bulgarian)
     {
         RunShutdown("/a");
-        return new ActionReply("Stopped. The PC stays on.");
+        return new ActionReply(bulgarian ? "Спрях го. Компютърът остава включен." : "Stopped. The PC stays on.");
     }
 
     static void RunShutdown(string arguments)
@@ -533,10 +580,12 @@ public sealed partial class WindowsActions(
         });
     }
 
-    static ActionReply Battery()
+    ActionReply Battery()
     {
         (bool hasBattery, bool pluggedIn, int percent) = Assistant.Core.Activity.Power.Battery();
-        if (!hasBattery) return new ActionReply("This PC has no battery: it runs straight from the socket.");
+        if (!hasBattery) return new ActionReply(ReplyLanguage.Bulgarian ? "Този компютър няма батерия: работи направо от контакта." : "This PC has no battery: it runs straight from the socket.");
+        if (ReplyLanguage.Bulgarian)
+            return new ActionReply(pluggedIn ? $"Батерията е на {percent}% и зарядното е включено." : $"Батерията е на {percent}%, без зарядно.{(percent <= 20 ? " Време е да го включиш." : "")}");
         return new ActionReply(pluggedIn
             ? $"The battery is at {percent}% and plugged in."
             : $"The battery is at {percent}%, running on battery{(percent <= 20 ? ". Time to plug it in." : ".")}");
@@ -551,13 +600,14 @@ public sealed partial class WindowsActions(
         return key?.GetValue("AppsUseLightTheme") is int light && light == 0;
     }
 
-    static ActionReply Theme(bool dark)
+    ActionReply Theme(bool dark)
     {
+        bool bg = ReplyLanguage.Bulgarian;
         if (IsDark() == dark)
         {
-            return new ActionReply(dark ? "Windows is already in dark mode." : "Windows is already in light mode.")
+            return new ActionReply(bg ? $"Windows вече е в {(dark ? "тъмен" : "светъл")} режим." : dark ? "Windows is already in dark mode." : "Windows is already in light mode.")
             {
-                Options = [new ActionOption(dark ? "Switch to light mode" : "Switch to dark mode", new SetTheme(!dark))],
+                Options = [new ActionOption(bg ? $"Включи {(dark ? "светъл" : "тъмен")} режим" : dark ? "Switch to light mode" : "Switch to dark mode", new SetTheme(!dark))],
             };
         }
         using RegistryKey key = Registry.CurrentUser.CreateSubKey(ThemeKey, writable: true);
@@ -565,7 +615,7 @@ public sealed partial class WindowsActions(
         key.SetValue("SystemUsesLightTheme", dark ? 0 : 1, RegistryValueKind.DWord);
         // Tell open windows, so the taskbar and apps switch now.
         SendMessageTimeout(HwndBroadcast, WmSettingChange, IntPtr.Zero, "ImmersiveColorSet", SmtoAbortIfHung, 200, out _);
-        return new ActionReply(dark ? "Switched Windows to dark mode." : "Switched Windows to light mode.");
+        return new ActionReply(bg ? $"Включих {(dark ? "тъмния" : "светлия")} режим на Windows." : dark ? "Switched Windows to dark mode." : "Switched Windows to light mode.");
     }
 
     static string ScreenshotsFolder =>
@@ -575,7 +625,7 @@ public sealed partial class WindowsActions(
     async Task<ActionReply> ScreenshotAsync(CancellationToken ct)
     {
         if (gameMode())
-            return new ActionReply("Game mode is on, so I don't capture the screen. The game's own screenshot key, or Win+Shift+S, works.");
+            return new ActionReply(ReplyLanguage.Bulgarian ? "Върви игра, затова не снимам екрана. Може с клавиша за снимки на самата игра или с Win+Shift+S." : "Game mode is on, so I don't capture the screen. The game's own screenshot key, or Win+Shift+S, works.");
 
         showAssistant(false);
         try
@@ -589,7 +639,7 @@ public sealed partial class WindowsActions(
             Directory.CreateDirectory(ScreenshotsFolder);
             string file = Path.Combine(ScreenshotsFolder, $"Screenshot {DateTime.Now:yyyy-MM-dd HHmmss}.png");
             image.Save(file, ImageFormat.Png);
-            return new ActionReply("Screenshot saved in Pictures\\Screenshots.") { Files = [new FileHit(file, DateTime.Now)] };
+            return new ActionReply(ReplyLanguage.Bulgarian ? "Запазих снимка на екрана в папката със снимки (Pictures\\Screenshots)." : "Screenshot saved in Pictures\\Screenshots.") { Files = [new FileHit(file, DateTime.Now)] };
         }
         finally
         {
@@ -598,28 +648,28 @@ public sealed partial class WindowsActions(
     }
 
     // Asks first, with the number of items and their size; the button runs it with Confirmed.
-    static ActionReply RecycleBin(bool confirmed)
+    static ActionReply RecycleBin(bool confirmed, bool bg)
     {
         var info = new RecycleBinInfo { Size = Marshal.SizeOf<RecycleBinInfo>() };
         if (SHQueryRecycleBin(null, ref info) != 0) info.Items = -1;
 
         if (!confirmed)
         {
-            if (info.Items == 0) return new ActionReply("The Recycle Bin is already empty.");
-            string what = info.Items > 0 ? $"{info.Items:N0} item{(info.Items == 1 ? "" : "s")}, {Size(info.Bytes)}" : "everything in it";
-            return new ActionReply($"Empty the Recycle Bin ({what})? This can't be undone.")
+            if (info.Items == 0) return new ActionReply(bg ? "Кошчето вече е празно." : "The Recycle Bin is already empty.");
+            string what = info.Items < 0 ? (bg ? "всичко в него" : "everything in it")
+                : $"{info.Items:N0} {(bg ? (info.Items == 1 ? "елемент" : "елемента") : (info.Items == 1 ? "item" : "items"))}, {Assistant.Core.Backup.BackupEngine.Size(info.Bytes, bg)}";
+            return new ActionReply(bg ? $"Да изпразня ли кошчето ({what})? Това не може да се върне." : $"Empty the Recycle Bin ({what})? This can't be undone.")
             {
-                Options = [new ActionOption("Empty the Recycle Bin", new EmptyRecycleBin(true)), new ActionOption("Cancel", null)],
+                Options = [new ActionOption(bg ? "Изпразни кошчето" : "Empty the Recycle Bin", new EmptyRecycleBin(true, bg)), new ActionOption(bg ? "Отказ" : "Cancel", null)],
             };
         }
 
         int result = SHEmptyRecycleBin(IntPtr.Zero, null, SherbNoConfirmation | SherbNoProgressUi | SherbNoSound);
         // S_OK, or "already empty" (0x8000FFFF on some versions).
-        return new ActionReply(result == 0 || info.Items == 0 ? "Emptied the Recycle Bin." : $"Windows couldn't empty it (error 0x{result:X8}).");
+        bool emptied = result == 0 || info.Items == 0;
+        if (bg) return new ActionReply(emptied ? "Изпразних кошчето." : $"Windows не успя да го изпразни (грешка 0x{result:X8}).");
+        return new ActionReply(emptied ? "Emptied the Recycle Bin." : $"Windows couldn't empty it (error 0x{result:X8}).");
     }
-
-    static string Size(long bytes) =>
-        bytes >= 1L << 30 ? $"{bytes / (double)(1L << 30):0.0} GB" : bytes >= 1L << 20 ? $"{bytes / (double)(1L << 20):0} MB" : $"{bytes / 1024.0:0} KB";
 
     /// <summary>The user's Downloads folder (it can be moved, so it's asked from Windows).</summary>
     public static string? DownloadsFolder => KnownFolder(Downloads);

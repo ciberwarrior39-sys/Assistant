@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using Assistant.Core.Actions;
 using Assistant.Core.Diagnostics;
+using static Assistant.Core.ReplyLanguage;
 
 namespace Assistant.Core.Agenda;
 
@@ -99,7 +100,7 @@ public static partial class CalendarAnswers
         if (word.StartsWith("last ", StringComparison.Ordinal)) ahead -= 7; // "last Friday": the one before today (on a Friday: a week ago)
         else if (ahead == 0) ahead = 7; // "on Monday", asked on a Monday: the coming one (today is "today")
         DateTime date = today.AddDays(ahead);
-        // The answers are English, so day and month names are too, whatever the computer's language.
+        // Label stays English (it names the range); Shown() words it for a Bulgarian answer.
         return new CalendarAsk(date, date.AddDays(1), date.ToString("dddd, d MMMM", CultureInfo.InvariantCulture));
     }
 
@@ -114,8 +115,10 @@ public static partial class CalendarAnswers
     public static async Task<string> AnswerAsync(CalendarAsk ask, ICalendarSource source, DateTime now, CancellationToken ct)
     {
         if (!source.Connected)
-            return "No calendar is connected yet. In Settings > Calendar and mail, paste your calendar's private iCal link " +
-                   "(Google Calendar: Settings > your calendar > \"Secret address in iCal format\").";
+            return T("No calendar is connected yet. In Settings > Calendar and mail, paste your calendar's private iCal link " +
+                     "(Google Calendar: Settings > your calendar > \"Secret address in iCal format\").",
+                     "Още няма свързан календар. В Settings > Calendar and mail постави частния iCal линк на календара си " +
+                     "(Google Calendar: Settings > твоя календар > „Secret address in iCal format“).");
         IReadOnlyList<CalendarEvent> events;
         try
         {
@@ -126,15 +129,20 @@ public static partial class CalendarAnswers
             // The server answered, but not with a calendar. The status says why; the link itself is never logged.
             DiagnosticLog.Info($"Calendar couldn't be fetched (the server answered {(int)status})");
             return status == System.Net.HttpStatusCode.UnsupportedMediaType
-                ? "That link opens a web page, not a calendar file. In Google Calendar, use \"Secret address in iCal format\" " +
-                  "(Settings > your calendar > Integrate calendar); it ends in basic.ics."
-                : $"Google didn't accept that calendar link (error {(int)status}). Use \"Secret address in iCal format\", not the " +
-                  "public address: Google Calendar > Settings > your calendar > Integrate calendar. It ends in private-…/basic.ics.";
+                ? T("That link opens a web page, not a calendar file. In Google Calendar, use \"Secret address in iCal format\" " +
+                    "(Settings > your calendar > Integrate calendar); it ends in basic.ics.",
+                    "Този линк отваря уеб страница, а не файл с календар. В Google Calendar вземи „Secret address in iCal format“ " +
+                    "(Settings > твоя календар > Integrate calendar); завършва на basic.ics.")
+                : T($"Google didn't accept that calendar link (error {(int)status}). Use \"Secret address in iCal format\", not the " +
+                    "public address: Google Calendar > Settings > your calendar > Integrate calendar. It ends in private-…/basic.ics.",
+                    $"Google не прие този линк към календара (грешка {(int)status}). Вземи „Secret address in iCal format“, а не " +
+                    "публичния адрес: Google Calendar > Settings > твоя календар > Integrate calendar. Завършва на private-…/basic.ics.");
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException)
         {
             DiagnosticLog.Info($"Calendar couldn't be fetched ({ex.GetType().Name})"); // never the link: it is a key to the calendar
-            return "I couldn't fetch your calendar just now. Check the internet connection and the link in Settings > Calendar and mail.";
+            return T("I couldn't fetch your calendar just now. Check the internet connection and the link in Settings > Calendar and mail.",
+                     "Не успях да изтегля календара ти. Провери интернет връзката и линка в Settings > Calendar and mail.");
         }
         DiagnosticLog.Info($"Calendar: {events.Count} event(s) in the days asked about");
 
@@ -142,33 +150,51 @@ public static partial class CalendarAnswers
         {
             CalendarEvent? next = events.Where(item => !item.AllDay && item.Start > now).FirstOrDefault();
             return next is null
-                ? "Nothing with a time is coming up on your calendar in the next two months."
-                : $"Next: {next.Title}, {When(next.Start, now)}{(next.Location.Length > 0 ? $" ({next.Location})" : "")}.";
+                ? T("Nothing with a time is coming up on your calendar in the next two months.",
+                    "През следващите два месеца нямаш нищо с час в календара.")
+                : $"{T("Next", "Следва")}: {next.Title}, {When(next.Start, now)}{(next.Location.Length > 0 ? $" ({next.Location})" : "")}.";
         }
 
-        if (events.Count == 0) return $"Nothing on your calendar for {ask.Label}.";
+        if (events.Count == 0)
+            return T($"Nothing on your calendar for {ask.Label}.",
+                     $"{(ask.To <= now.Date ? "Нямаше" : "Няма")} нищо в календара ти за {Shown(ask, now)}.");
         bool severalDays = ask.To - ask.From > TimeSpan.FromDays(1);
-        var text = new StringBuilder($"On your calendar for {ask.Label}:");
+        var text = new StringBuilder(T($"On your calendar for {ask.Label}:", $"В календара ти за {Shown(ask, now)}:"));
         DateTime shown = DateTime.MinValue;
         foreach (CalendarEvent item in events.Take(30))
         {
             DateTime day = item.Start < ask.From ? ask.From.Date : item.Start.Date;
             if (severalDays && day != shown)
             {
-                text.Append('\n').Append(day.ToString("dddd, d MMMM", CultureInfo.InvariantCulture));
+                string date = $"{ReplyLanguage.Day(day)}, {DayMonth(day)}";
+                text.Append('\n').Append(char.ToUpperInvariant(date[0])).Append(date, 1, date.Length - 1);
                 shown = day;
             }
-            string time = item.AllDay || item.Start < ask.From ? "all day" : item.End > item.Start ? $"{item.Start:HH:mm}–{item.End:HH:mm}" : $"{item.Start:HH:mm}";
+            string time = item.AllDay || item.Start < ask.From ? T("all day", "цял ден") : item.End > item.Start ? $"{item.Start:HH:mm}–{item.End:HH:mm}" : $"{item.Start:HH:mm}";
             text.Append($"\n- {time}: {item.Title}{(item.Location.Length > 0 ? $" ({item.Location})" : "")}");
         }
-        if (events.Count > 30) text.Append($"\n…and {events.Count - 30} more.");
+        if (events.Count > 30) text.Append(T($"\n…and {events.Count - 30} more.", $"\n…и още {events.Count - 30}."));
         return text.ToString();
     }
 
     static string When(DateTime start, DateTime now) =>
-        start.Date == now.Date ? $"today at {start:HH:mm}"
-        : start.Date == now.Date.AddDays(1) ? $"tomorrow at {start:HH:mm}"
-        : string.Create(CultureInfo.InvariantCulture, $"{start:dddd, d MMMM} at {start:HH:mm}");
+        start.Date == now.Date ? T($"today at {start:HH:mm}", $"днес в {start:HH:mm}")
+        : start.Date == now.Date.AddDays(1) ? T($"tomorrow at {start:HH:mm}", $"утре в {start:HH:mm}")
+        : $"{ReplyLanguage.Day(start)}, {DayMonth(start)}{T(" at ", ", в ")}{start:HH:mm}";
+
+    // The range after „за“: "днес", "следващата седмица", "вторник, 29 декември".
+    static string Shown(CalendarAsk ask, DateTime now) => ask.Label switch
+    {
+        "today" => "днес",
+        "tomorrow" => "утре",
+        "yesterday" => "вчера",
+        "the day before yesterday" => "завчера",
+        "the day after tomorrow" => "вдругиден",
+        "the rest of this week" => "остатъка от седмицата",
+        "next week" => "следващата седмица",
+        "last week" => "миналата седмица",
+        _ => $"{ReplyLanguage.Day(ask.From)}, {DayMonth(ask.From)}",
+    };
 
     [GeneratedRegex(@"\s+")]
     private static partial Regex Spaces();

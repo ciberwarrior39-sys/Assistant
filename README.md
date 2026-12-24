@@ -189,6 +189,27 @@ finds files on your computer, and optional free cloud chat handles conversation.
   `намали звука`, `звука на 30`, `пауза`, `следваща песен`, `заключи компютъра`, `тъмен режим`, `направи скрийншот`,
   `изпразни кошчето`. No key presses are simulated: volume goes through Windows' audio interface, media control through
   a Windows command message. "open my CV" isn't an app, folder or website, so file search answers it as before.
+- **Bulgarian answers:** what the app itself answers is in the language of the message (`ReplyLanguage`), buttons included. Settings,
+  menus and the setup are in English only.
+- **Something's wrong** (English and Bulgarian): the wrench at the top of the chat, the first suggestion in a new chat, the
+  tray menu, or saying so ("something's wrong", `нещо не е наред`). It lists everyday problems as buttons, so nobody has
+  to know what to type. Each one is checked by code on this computer and answered in plain words, in the language it was
+  asked in, with the fixes as buttons. Nothing changes without a press, nothing needs administrator rights, and nothing
+  goes to a model or the internet. Each can also be asked for:
+  - "Word isn't responding" / "an app is stuck" / `програма заби`: finds the stuck window. **I'll wait** or **Close it now**,
+    which asks first, because what wasn't saved is lost.
+  - "why did my PC restart?" / "I got a blue screen" / "why did Word crash?" / `имах син екран`: read from Windows' own event
+    log (the last 14 days): an update, a blue screen (its code explained), a power cut, heat or an empty battery.
+  - "no sound", "they can't hear me", "my camera isn't working", `няма звук`: which device is used, muted or very low volume,
+    other outputs, Windows' privacy switches, who is using it now, and Windows' problem code for it.
+  - "I can't print" / `принтерът не печата`: offline, out of paper, stuck documents, or "print to PDF" being the default.
+    Buttons make another printer the default or cancel your own waiting documents (asks first).
+  - "I can't delete report.docx" / `не мога да изтрия файла …`: which program has it open (Windows' Restart Manager), or that
+    it's read-only, not yours, or on a locked drive. Nothing is deleted or unlocked for you.
+  - "the update failed" / "what does error 0x80070005 mean?" / `актуализацията не става`: Windows Update's history, a waiting
+    restart, free space, failed installs, and about 45 error codes in plain words. A code it doesn't know isn't guessed.
+  By itself, it says so when an app has been stuck for 20 seconds, and once after the PC stopped unexpectedly (Settings >
+  Features). Not during games: there, no program is looked into.
 - **PC check-up** (English and Bulgarian, answered by code on this computer, nothing sent anywhere):
   - "why is my PC slow?" / "what's using my RAM?" / `компютърът ми е бавен`: what stands out (memory, processor or a full
     system drive), the apps using the most, the apps that start with Windows, and a reminder to restart after a few days.

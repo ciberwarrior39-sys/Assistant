@@ -1,4 +1,5 @@
 using Assistant.Core.Llm;
+using static Assistant.Core.ReplyLanguage;
 
 namespace Assistant.Core;
 
@@ -27,14 +28,14 @@ public static class TextHelp
 
     public static string Label(TextTask task) => task switch
     {
-        TextTask.Explain => "Explain",
-        TextTask.Summarise => "Summarise",
-        TextTask.ToEnglish => "Translate to English",
-        TextTask.ToBulgarian => "Translate to Bulgarian",
-        TextTask.FixGrammar => "Fix grammar",
-        TextTask.Shorter => "Make shorter",
-        TextTask.ScamCheck => "Is this a scam?",
-        _ => "Ask",
+        TextTask.Explain => T("Explain", "Обясни"),
+        TextTask.Summarise => T("Summarise", "Обобщи"),
+        TextTask.ToEnglish => T("Translate to English", "Преведи на английски"),
+        TextTask.ToBulgarian => T("Translate to Bulgarian", "Преведи на български"),
+        TextTask.FixGrammar => T("Fix grammar", "Поправи граматиката"),
+        TextTask.Shorter => T("Make shorter", "Съкрати"),
+        TextTask.ScamCheck => T("Is this a scam?", "Измама ли е?"),
+        _ => T("Ask", "Попитай"),
     };
 
     /// <summary>The request in words; also what the cloud confirmation card shows as "Your request".</summary>

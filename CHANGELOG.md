@@ -4,6 +4,14 @@ The newest version is first. The app shows this in Settings > What's new, and ea
 Each version starts with a line "## <version> (<month> <year>)", and each change is one line starting with "- ".
 The first three lines of a version are the highlights shown after an update.
 
+## 0.9.6 (December 2026)
+- **Something's wrong:** a wrench at the top of the chat (also in the tray menu) lists everyday problems as buttons: an app is stuck, the PC is slow, it crashed or restarted, no internet, no sound, others can't hear or see you, can't print, can't delete a file, an update failed, or a possible scam. Each is checked on your PC and answered in plain words, with the fixes as buttons.
+- **Stuck apps and crashes:** the assistant tells you when an app has been stuck for a while and offers to wait or close it, and explains why the PC restarted or an app crashed: an update, a blue screen (what its code means), a power cut, heat or an empty battery.
+- **Answers in Bulgarian:** ask in Bulgarian and everything the assistant itself answers is in Bulgarian, buttons included: PC checks and commands, notes, reminders, timers, calendar, mail, files, backups and "where do I click". It also understands more in Bulgarian: "пусни таймер за 5 минути", "колко е часът", "хвърли монета", "запомни, че …", "забрави …" and "какво правих днес".
+- **Sound, microphone, camera and printer:** finds the usual causes: muted, the wrong speakers, Windows' privacy switches, another program using the camera, "print to PDF" as the default printer, or a document stuck in the queue.
+- **"I can't delete this file":** says which program has it open and offers to close it.
+- **Failed updates and error codes:** explains why an update or a program didn't install, and what codes like 0x80070005 mean.
+
 ## 0.9.5 (December 2026)
 - **League and Valorant:** instead of quitting when League or Valorant opens, the assistant restarts with only notifications (chat messages and finished downloads, peeked in or said), and nothing else of it runs: no chat, file search, screen, keys, microphone or local model. It comes back in full when the game closes, even with the Riot Client still in the tray.
 - **Messages during games, now for real:** chat apps hold back their notifications (Discord) and pop-ups (Viber) while a game runs, so 0.9.4 missed them. Now the assistant notices their flashing taskbar button instead and peeks in or says "You've got a new message on Discord" (which program flashed is all it learns).

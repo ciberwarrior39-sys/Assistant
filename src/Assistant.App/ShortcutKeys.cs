@@ -6,6 +6,7 @@ using System.Windows.Interop;
 using Assistant.Core.Actions;
 using Assistant.Core.Diagnostics;
 using Assistant.Core.Storage;
+using static Assistant.Core.ReplyLanguage;
 
 namespace Assistant.App;
 
@@ -94,10 +95,11 @@ public sealed class ShortcutKeys : IShortcutBook, IDisposable
     {
         if (string.IsNullOrWhiteSpace(keys)) return null; // not set yet
         if (HotkeyText.Normalize(keys) is not { } tidy || Parse(tidy) is null)
-            return "Use Ctrl, Alt or Win together with one other key.";
-        if (HotkeyText.Same(tidy, pushToTalkKeys)) return "These are the push-to-talk keys.";
-        if (Current.Count(shortcut => HotkeyText.Same(shortcut.Keys, tidy)) > 1) return "Two shortcuts use these keys; only the first works.";
-        if (taken.Contains(tidy)) return "Another program already uses these keys, so Windows won't give them to the assistant.";
+            return T("Use Ctrl, Alt or Win together with one other key.", "Използвай Ctrl, Alt или Win заедно с още един клавиш.");
+        if (HotkeyText.Same(tidy, pushToTalkKeys)) return T("These are the push-to-talk keys.", "Това са клавишите за говорене.");
+        if (Current.Count(shortcut => HotkeyText.Same(shortcut.Keys, tidy)) > 1) return T("Two shortcuts use these keys; only the first works.", "Две комбинации са с тези клавиши и работи само първата.");
+        if (taken.Contains(tidy)) return T("Another program already uses these keys, so Windows won't give them to the assistant.",
+                     "Друга програма вече ползва тези клавиши и Windows не ги дава на асистента.");
         return null;
     }
 
@@ -105,35 +107,39 @@ public sealed class ShortcutKeys : IShortcutBook, IDisposable
 
     public string Add(string keys, string command)
     {
-        if (HotkeyText.Same(keys, pushToTalkKeys)) return $"{keys} is already the push-to-talk key, so pick another combination.";
+        if (HotkeyText.Same(keys, pushToTalkKeys)) return T($"{keys} is already the push-to-talk key, so pick another combination.", $"{keys} вече се ползва за говорене, избери друга комбинация.");
         Shortcut? existing = config.Shortcuts.FirstOrDefault(shortcut => HotkeyText.Same(shortcut.Keys, keys));
         if (existing is not null) existing.Command = command;
         else config.Shortcuts.Add(new Shortcut { Keys = keys, Command = command });
-        if (!Save()) return "I couldn't save the shortcut (config.json couldn't be written).";
+        if (!Save()) return T("I couldn't save the shortcut (config.json couldn't be written).", "Не успях да запазя комбинацията (config.json не може да се запише).");
         Apply();
 
         if (taken.Contains(keys))
-            return $"Saved, but another program already uses {keys}, so Windows won't give it to me. Try another combination " +
-                   "(Settings > Shortcuts lists them all).";
-        return (existing is null ? $"Done: {keys} now runs “{command}”." : $"Changed: {keys} now runs “{command}”.") +
-               (paused ? " Shortcuts are paused while a game runs." : "");
+            return T($"Saved, but another program already uses {keys}, so Windows won't give it to me. Try another combination " +
+                     "(Settings > Shortcuts lists them all).",
+                     $"Запазих я, но друга програма вече ползва {keys} и Windows не ми я дава. Пробвай друга комбинация " +
+                     "(всички са в Settings > Shortcuts).");
+        string done = existing is null ? T($"Done: {keys} now runs “{command}”.", $"Готово: {keys} вече изпълнява „{command}“.")
+                                       : T($"Changed: {keys} now runs “{command}”.", $"Смених я: {keys} вече изпълнява „{command}“.");
+        return done + (paused ? T(" Shortcuts are paused while a game runs.", " Докато върви игра, комбинациите са спрени.") : "");
     }
 
     public string Remove(string keys)
     {
         int removed = config.Shortcuts.RemoveAll(shortcut => HotkeyText.Same(shortcut.Keys, keys));
-        if (removed == 0) return $"There's no shortcut on {keys}.";
-        if (!Save()) return "I couldn't save the change (config.json couldn't be written).";
+        if (removed == 0) return T($"There's no shortcut on {keys}.", $"Няма комбинация на {keys}.");
+        if (!Save()) return T("I couldn't save the change (config.json couldn't be written).", "Не успях да запазя промяната (config.json не може да се запише).");
         Apply();
-        return $"Removed the {keys} shortcut.";
+        return T($"Removed the {keys} shortcut.", $"Махнах комбинацията {keys}.");
     }
 
     public string List()
     {
         var usable = config.Shortcuts.Where(shortcut => shortcut.Keys.Length > 0 && shortcut.Command.Length > 0).ToList();
         if (usable.Count == 0)
-            return "You don't have any shortcuts yet. Say for example \"make Alt+S open Spotify\", or add them in Settings > Shortcuts.";
-        return "Your shortcuts:\n" + string.Join("\n", usable.Select(shortcut =>
+            return T("You don't have any shortcuts yet. Say for example \"make Alt+S open Spotify\", or add them in Settings > Shortcuts.",
+                     "Още нямаш клавишни комбинации. Кажи например „направи Alt+S да отваря Spotify“ или ги добави в Settings > Shortcuts.");
+        return T("Your shortcuts:\n", "Комбинациите ти:\n") + string.Join("\n", usable.Select(shortcut =>
             $"• {HotkeyText.Normalize(shortcut.Keys) ?? shortcut.Keys}: {shortcut.Command}" +
             (Problem(shortcut.Keys) is { } problem ? $" ({problem})" : "")));
     }

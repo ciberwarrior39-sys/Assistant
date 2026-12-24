@@ -4,6 +4,7 @@ using Assistant.Core.Agenda;
 using Assistant.Core.Guide;
 using Assistant.Core.Mail;
 using Assistant.Core.Llm;
+using Assistant.Core.Trouble;
 
 namespace Assistant.Core.Actions;
 
@@ -115,13 +116,22 @@ public static class ActionCatalog
 
         new("take_screenshot", "Take a screenshot and save it.", Schema([]), _ => new TakeScreenshot()),
 
-        new("check_pc", "Check this PC and suggest fixes: why it is slow, what fills the disk, or why the internet isn't working.",
-            Schema(["about"], Choice("about", "What to check", "speed", "space", "internet")),
+        new("check_pc", "Check this PC and suggest fixes: why it is slow, what fills the disk, why the internet, sound, microphone, camera or printer isn't working, why it restarted, why an app crashes, why updates fail, or a stuck app.",
+            Schema(["about"], Choice("about", "What to check", "speed", "space", "internet", "sound", "microphone", "camera", "printer", "restart", "app_crash", "updates", "stuck_app", "something_else")),
             arguments => Word(arguments, "about") switch
             {
-                "speed" => new PcCheckUp(CheckUpKind.Speed),
+                "speed" => (ActionIntent?)new PcCheckUp(CheckUpKind.Speed),
                 "space" => new PcCheckUp(CheckUpKind.Space),
                 "internet" => new PcCheckUp(CheckUpKind.Internet),
+                "sound" => new DeviceCheckUp(DeviceKind.Sound),
+                "microphone" => new DeviceCheckUp(DeviceKind.Microphone),
+                "camera" => new DeviceCheckUp(DeviceKind.Camera),
+                "printer" => new DeviceCheckUp(DeviceKind.Printer),
+                "restart" => new RestartHistoryCheck(),
+                "app_crash" => new CrashHistoryCheck(),
+                "updates" => new UpdateCheckUp(),
+                "stuck_app" => new StuckAppCheck(),
+                "something_else" => new TroubleMenu(),
                 _ => null,
             }),
 
@@ -174,12 +184,13 @@ public static class ActionCatalog
     }
 
     /// <summary>The buttons for a reply: each valid call once, in the model's order, at most MaxOffers.</summary>
-    public static IReadOnlyList<ActionOption> Offers(IReadOnlyList<ToolCall> calls) =>
+    /// <param name="bulgarian">Asked in Bulgarian: so are the buttons, and what pressing them answers.</param>
+    public static IReadOnlyList<ActionOption> Offers(IReadOnlyList<ToolCall> calls, bool bulgarian = false) =>
         calls.Select(FromCall)
              .OfType<ActionIntent>()
              .Distinct()
              .Take(MaxOffers)
-             .Select(intent => new ActionOption(Label(intent), intent))
+             .Select(intent => bulgarian ? new ActionOption(LabelBg(intent), ActionParser.InBulgarian(intent)) : new ActionOption(Label(intent), intent))
              .ToList();
 
     /// <summary>What the button says. Written here so the user reads exactly what pressing it does.</summary>
@@ -216,6 +227,15 @@ public static class ActionCatalog
         PcCheckUp { Kind: CheckUpKind.Speed } => "Check why the PC is slow",
         PcCheckUp { Kind: CheckUpKind.Space } => "Check what fills the disk",
         PcCheckUp { Kind: CheckUpKind.Internet } => "Check the internet",
+        DeviceCheckUp { Kind: DeviceKind.Sound } => "Check the sound",
+        DeviceCheckUp { Kind: DeviceKind.Microphone } => "Check the microphone",
+        DeviceCheckUp { Kind: DeviceKind.Camera } => "Check the camera",
+        DeviceCheckUp { Kind: DeviceKind.Printer } => "Check the printer",
+        RestartHistoryCheck => "Check why the PC restarted",
+        CrashHistoryCheck => "Check why an app crashed",
+        UpdateCheckUp => "Check the updates",
+        StuckAppCheck => "Look for a stuck app",
+        TroubleMenu => "Something's wrong…",
         SpeedTest => "Run a speed test",
         CleanUp { Kind: CleanUpKind.TempFiles } => "Temporary files: see how much",
         CleanUp { Kind: CleanUpKind.OldInstallers } => "Old installers: see how much",
@@ -225,6 +245,57 @@ public static class ActionCatalog
         SetUpBackups => "Backup settings",
         CopyRequest copy => $"Copy {copy.What} to {copy.Where}",
         _ => "Do it",
+    };
+
+    static string LabelBg(ActionIntent intent) => intent switch
+    {
+        OpenTarget open => $"Отвори {open.Name}",
+        WebSearch search => $"Потърси в интернет „{search.Query}“",
+        VolumeChange { Op: VolumeOp.Up } => "Усили звука",
+        VolumeChange { Op: VolumeOp.Down } => "Намали звука",
+        VolumeChange { Op: VolumeOp.Mute } => "Заглуши звука",
+        VolumeChange { Op: VolumeOp.Unmute } => "Пусни звука",
+        VolumeChange { Op: VolumeOp.Set } volume => $"Звук на {volume.Percent}%",
+        MediaCommand { Op: MediaOp.PlayPause } => "Пускане / пауза",
+        MediaCommand { Op: MediaOp.Next } => "Следваща песен",
+        MediaCommand { Op: MediaOp.Previous } => "Предишна песен",
+        OpenSettings => "Отвори настройките",
+        GuideShow show => $"Покажи ми къде е „{show.What}“",
+        CheckMail { Latest: true, From.Length: > 0 } mail => $"Покажи последния имейл от {mail.From}",
+        CheckMail { Latest: true } => "Покажи най-новия имейл",
+        CheckMail { From.Length: > 0 } mail => $"Провери имейлите от {mail.From}",
+        CheckMail => "Провери пощата ми",
+        CheckCalendar { Day: "next" } => "Покажи следващото събитие",
+        CheckCalendar => "Покажи календара ми",
+        LockPc => "Заключи компютъра",
+        PowerOff { Restart: true } => "Рестартирай компютъра…",
+        PowerOff => "Изключи компютъра…",
+        CloseNamed close => $"Затвори {close.Name}",
+        BatteryLevel => "Провери батерията",
+        SetTheme theme => theme.Dark ? "Включи тъмен режим" : "Включи светъл режим",
+        SwitchTheme => "Смени между тъмен и светъл режим",
+        TakeScreenshot => "Снимай екрана",
+        PcCheckUp { Kind: CheckUpKind.Speed } => "Провери защо е бавен",
+        PcCheckUp { Kind: CheckUpKind.Space } => "Провери какво пълни диска",
+        PcCheckUp { Kind: CheckUpKind.Internet } => "Провери интернета",
+        DeviceCheckUp { Kind: DeviceKind.Sound } => "Провери звука",
+        DeviceCheckUp { Kind: DeviceKind.Microphone } => "Провери микрофона",
+        DeviceCheckUp { Kind: DeviceKind.Camera } => "Провери камерата",
+        DeviceCheckUp { Kind: DeviceKind.Printer } => "Провери принтера",
+        RestartHistoryCheck => "Провери защо се рестартира",
+        CrashHistoryCheck => "Провери защо се срива програма",
+        UpdateCheckUp => "Провери актуализациите",
+        StuckAppCheck => "Потърси забила програма",
+        TroubleMenu => "Нещо не е наред…",
+        SpeedTest => "Измери скоростта на интернета",
+        CleanUp { Kind: CleanUpKind.TempFiles } => "Временни файлове: виж колко са",
+        CleanUp { Kind: CleanUpKind.OldInstallers } => "Стари инсталатори: виж колко са",
+        EmptyRecycleBin => "Кошче: виж колко има",
+        BackupNow => "Направи резервно копие сега",
+        BackupStatus => "Виж последното резервно копие",
+        SetUpBackups => "Настройки на резервните копия",
+        CopyRequest copy => $"Копирай {copy.What} в {copy.Where}",
+        _ => "Направи го",
     };
 
     // ---- Reading parameters -----------------------------------------------------------------------------------------

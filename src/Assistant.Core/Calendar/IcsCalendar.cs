@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using static Assistant.Core.ReplyLanguage;
 
 namespace Assistant.Core.Agenda;
 
@@ -66,7 +67,7 @@ public static class IcsCalendar
                 {
                     if (start >= to || start + length <= from && !(length == TimeSpan.Zero && start >= from)) continue;
                     if (entry.Skipped.Contains(start)) continue;
-                    mine.Add(new CalendarEvent(entry.Title.Length > 0 ? entry.Title : "(no title)", start, start + length, entry.AllDay, entry.Location));
+                    mine.Add(new CalendarEvent(entry.Title.Length > 0 ? entry.Title : T("(no title)", "(без заглавие)"), start, start + length, entry.AllDay, entry.Location));
                 }
                 found.AddRange(mine);
             }

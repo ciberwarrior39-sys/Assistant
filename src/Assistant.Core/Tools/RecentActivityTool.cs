@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Assistant.Core.Activity;
 using Assistant.Core.Llm;
+using static Assistant.Core.ReplyLanguage;
 
 namespace Assistant.Core.Tools;
 
@@ -42,7 +43,8 @@ public sealed class RecentActivityTool(ActivityTracker tracker, Func<string>? cu
         if (!tracker.Enabled)
             return Task.FromResult(new ToolOutcome("Activity logging is turned off (activityLogging in config.json). Tell the user.")
             {
-                Reply = "The activity log is turned off, so I don't know. You can turn it on in Settings > Features.",
+                Reply = T("The activity log is turned off, so I don't know. You can turn it on in Settings > Features.",
+                          "Дневникът на активността е изключен, затова не знам. Можеш да го включиш от Settings > Features."),
             });
 
         string period = arguments.ValueKind == JsonValueKind.Object
@@ -63,7 +65,14 @@ public sealed class RecentActivityTool(ActivityTracker tracker, Func<string>? cu
 
         IReadOnlyList<ActivityEntry> entries = tracker.Read(from, to);
         List<AppTime> apps = Totals(entries, from, to);
-        return Task.FromResult(new ToolOutcome(Summarize(apps, label)) { Reply = Answer(apps, label, currentUserText?.Invoke() ?? "") });
+        string when = period switch
+        {
+            "last_hour" => T("In the last hour", "През последния час"),
+            "yesterday" => T("Yesterday", "Вчера"),
+            "past_week" => T("Over the past 7 days", "През последните 7 дни"),
+            _ => T("Today", "Днес"),
+        };
+        return Task.FromResult(new ToolOutcome(Summarize(apps, label)) { Reply = Answer(apps, when, currentUserText?.Invoke() ?? "") });
     }
 
     sealed record AppTime(string Name, double Seconds, List<(string Title, double Seconds)> Titles);
@@ -96,36 +105,41 @@ public sealed class RecentActivityTool(ActivityTracker tracker, Func<string>? cu
         if (all.Count == 0) return $"Nothing was recorded {label}.";
         IEnumerable<AppTime> apps = all.Take(MaxApps);
 
-        var text = new StringBuilder($"Active time {label} (idle time not counted), total {Duration(all.Sum(app => app.Seconds))}:\n");
+        var text = new StringBuilder($"Active time {label} (idle time not counted), total {Short(all.Sum(app => app.Seconds))}:\n");
         foreach (var app in apps)
         {
-            text.AppendLine($"- {app.Name}: {Duration(app.Seconds)}");
+            text.AppendLine($"- {app.Name}: {Short(app.Seconds)}");
             foreach (var title in app.Titles.Where(title => title.Title.Length > 0))
-                text.AppendLine($"  - \"{Shorten(title.Title)}\" {Duration(title.Seconds)}");
+                text.AppendLine($"  - \"{Shorten(title.Title)}\" {Short(title.Seconds)}");
         }
         return text.ToString();
     }
 
     // The reply, from the numbers (no model call): one app if the question names it, otherwise the top three.
-    static string Answer(List<AppTime> apps, string label, string question)
+    static string Answer(List<AppTime> apps, string when, string question)
     {
-        string when = char.ToUpperInvariant(label[0]) + label[1..];
-        if (apps.Count == 0) return $"{when} I didn't see you using anything (idle time isn't counted).";
+        if (apps.Count == 0)
+            return T($"{when} I didn't see you using anything (idle time isn't counted).",
+                     $"{when} не засякох никаква активност (времето без действие не се брои).");
 
         AppTime? asked = apps.FirstOrDefault(app => app.Name.Length >= 3 && question.Contains(app.Name, StringComparison.OrdinalIgnoreCase));
         if (asked is not null)
-            return $"{when} you spent {Duration(asked.Seconds)} in {asked.Name}, out of {Duration(apps.Sum(app => app.Seconds))} of active time.";
+            return T($"{when} you spent {Duration(asked.Seconds)} in {asked.Name}, out of {Duration(apps.Sum(app => app.Seconds))} of active time.",
+                     $"{when} прекара {Duration(asked.Seconds)} {In(asked.Name)}, от общо {Duration(apps.Sum(app => app.Seconds))} активно време.");
 
         var top = apps.Take(3).ToList();
         string list = top.Count switch
         {
-            1 => $"all of it in {Part(top[0])}",
-            2 => $"mostly in {Part(top[0])}, then {Part(top[1])}",
-            _ => $"mostly in {Part(top[0])}, then {Part(top[1])} and {Part(top[2])}",
+            1 => T($"all of it in {Part(top[0])}", $"изцяло {In(Part(top[0]))}"),
+            2 => T($"mostly in {Part(top[0])}, then {Part(top[1])}", $"най-вече {In(Part(top[0]))}, после {In(Part(top[1]))}"),
+            _ => T($"mostly in {Part(top[0])}, then {Part(top[1])} and {Part(top[2])}",
+                   $"най-вече {In(Part(top[0]))}, после {In(Part(top[1]))} и {In(Part(top[2]))}"),
         };
-        string reply = $"{when} you were active for {Duration(apps.Sum(app => app.Seconds))}, {list}.";
+        string reply = T($"{when} you were active for {Duration(apps.Sum(app => app.Seconds))}, {list}.",
+                         $"{when}: {Duration(apps.Sum(app => app.Seconds))} активно време, {list}.");
         if (top[0].Titles.FirstOrDefault(title => title.Title.Length > 0) is { Title.Length: > 0 } main)
-            reply += $" In {top[0].Name} it was mostly \"{Shorten(main.Title)}\".";
+            reply += T($" In {top[0].Name} it was mostly \"{Shorten(main.Title)}\".",
+                       $" Най-дълго {In(top[0].Name)}: „{Shorten(main.Title)}“.");
         return reply;
     }
 
@@ -135,7 +149,21 @@ public sealed class RecentActivityTool(ActivityTracker tracker, Func<string>? cu
 
     static string Shorten(string title) => title.Length > MaxTitleLength ? title[..MaxTitleLength] + "…" : title;
 
+    // "във" before a v or f sound.
+    static string In(string name) => (name.Length > 0 && "fvвфFVВФ".Contains(name[0]) ? "във " : "в ") + name;
+
+    // For the reply.
     static string Duration(double seconds)
+    {
+        var span = TimeSpan.FromSeconds(seconds);
+        if (!Bulgarian) return Short(seconds);
+        if (span.TotalMinutes < 1) return "под минута";
+        if (span.TotalHours < 1) return QuickAnswers.Minutes((int)span.TotalMinutes);
+        return QuickAnswers.Hours((int)span.TotalHours) + (span.Minutes > 0 ? " и " + QuickAnswers.Minutes(span.Minutes) : "");
+    }
+
+    // For the model, and the English reply.
+    static string Short(double seconds)
     {
         var span = TimeSpan.FromSeconds(seconds);
         if (span.TotalMinutes < 1) return "under 1 min";

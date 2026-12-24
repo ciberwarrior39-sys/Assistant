@@ -12,6 +12,7 @@ using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using Assistant.Core.Diagnostics;
 using Assistant.Core.Guide;
+using static Assistant.Core.ReplyLanguage;
 
 namespace Assistant.App;
 
@@ -35,19 +36,20 @@ public sealed class ScreenGuide(WindowCapture windows, CharacterWindow character
 
     public async Task<UiScan> ScanAsync(CancellationToken ct)
     {
-        if (windows.GameMode) return new UiScan(null, "Game mode is on, so I don't look at other windows until the game is closed.");
+        if (windows.GameMode) return new UiScan(null, T("Game mode is on, so I don't look at other windows until the game is closed.", "Върви игра, затова няма да гледам други прозорци, докато не я затвориш."));
         TextSource target = windows.TextTarget();
         if (target.Window == IntPtr.Zero)
-            return new UiScan(null, "I don't know which window you mean. Click the window you need help with, then ask me again.");
+            return new UiScan(null, T("I don't know which window you mean. Click the window you need help with, then ask me again.", "Не знам кой прозорец имаш предвид. Щракни в прозореца, за който ти трябва помощ, и ме питай пак."));
         if (target.Problem is not null)
-            return new UiScan(null, "I don't look at that window: it's a game or a fullscreen window, or it's in exclusions.json.");
+            return new UiScan(null, T("I don't look at that window: it's a game or a fullscreen window, or it's in exclusions.json.", "Не гледам този прозорец: или е игра, или е на цял екран, или е в exclusions.json."));
 
         // UI Automation asks the other program, which can be slow or not answer at all: off the UI thread, with a limit.
         Task<UiScan> scan = Task.Run(() => Scan(target.Window, target.Name), ct);
         if (await Task.WhenAny(scan, Task.Delay(GiveUp, ct)) != scan)
         {
             DiagnosticLog.Info("Guide: the window didn't answer in time");
-            return new UiScan(null, $"{target.Name} isn't answering right now, so I couldn't read its buttons. Try again in a moment.");
+            return new UiScan(null, Bulgarian ? $"{target.Name} не отговаря в момента, затова не успях да прочета бутоните. Опитай пак след малко."
+                                         : $"{target.Name} isn't answering right now, so I couldn't read its buttons. Try again in a moment.");
         }
         return await scan;
     }
@@ -60,7 +62,7 @@ public sealed class ScreenGuide(WindowCapture windows, CharacterWindow character
         bool complete = true;
         try
         {
-            if (!GetWindowRect(window, out RECT frame)) return new UiScan(null, "I couldn't look at that window.");
+            if (!GetWindowRect(window, out RECT frame)) return new UiScan(null, T("I couldn't look at that window.", "Не успях да погледна този прозорец."));
             var request = new CacheRequest { TreeScope = TreeScope.Element, AutomationElementMode = AutomationElementMode.Full };
             request.Add(AutomationElement.NameProperty);
             request.Add(AutomationElement.ControlTypeProperty);
@@ -119,7 +121,8 @@ public sealed class ScreenGuide(WindowCapture windows, CharacterWindow character
             DiagnosticLog.Error("Guide: reading the window failed", ex);
             return elements.Count > 0
                 ? new UiScan(new UiWindow(app, 0, 0, 0, 0, elements, Complete: false), null)
-                : new UiScan(null, $"I couldn't read the buttons in {app}. A program running as administrator doesn't let other programs look.");
+                : new UiScan(null, Bulgarian ? $"Не успях да прочета бутоните в {app}. Програма, пусната като администратор, не дава на другите да гледат в нея."
+                                     : $"I couldn't read the buttons in {app}. A program running as administrator doesn't let other programs look.");
         }
     }
 

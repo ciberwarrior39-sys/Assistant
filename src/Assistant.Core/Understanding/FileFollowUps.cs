@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using Assistant.Core.Search;
+using static Assistant.Core.ReplyLanguage;
 
 namespace Assistant.Core.Understanding;
 
@@ -102,7 +103,7 @@ public static partial class FileFollowUps
                                  .Where(pair => !pair.Item2.PlainFolder && Directory.Exists(pair.file.FullPath)).ToList();
             // "the solution", "the unity one", "the C# one": narrowed by that word when it says which.
             string word = project.Value;
-            var narrowed = described.Where(pair => pair.Item2.Text.Contains(word, StringComparison.OrdinalIgnoreCase)).ToList();
+            var narrowed = described.Where(pair => pair.Item2.English.Contains(word, StringComparison.OrdinalIgnoreCase)).ToList();
             fits = (narrowed.Count > 0 ? narrowed : described).Select(pair => pair.file).ToList();
         }
         else
@@ -262,7 +263,8 @@ public static partial class FileFollowUps
         index >= 0
             ? new FilePick(files[index], reveal, files)
             : new FilePick(null, reveal, files,
-                files.Count == 1 ? "There was only one file in that list." : $"There were only {files.Count} files in that list.");
+                files.Count == 1 ? T("There was only one file in that list.", "В този списък имаше само един файл.")
+                                 : T($"There were only {files.Count} files in that list.", $"В този списък имаше само {files.Count} файла."));
 
     // "proba" names Proba.accdb; "pdf" or "accdb" names it by its type.
     static bool Names(FileHit file, string name)

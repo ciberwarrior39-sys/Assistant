@@ -8,6 +8,7 @@ using Microsoft.Win32;
 using Assistant.Core.Actions;
 using Assistant.Core.Diagnostics;
 using Assistant.Core.Search;
+using static Assistant.Core.ReplyLanguage;
 
 namespace Assistant.App;
 
@@ -23,15 +24,15 @@ public sealed partial class WindowsActions
         bool folders = move.Source is null && FolderWords().IsMatch(move.What);
         (List<string> found, ActionReply? missing) = await FindAsync(move.What, move.Source, folders, ct);
         if (missing is not null || found.Count == 0) return missing;
-        if (found.Count > 1) return Which($"Several match \"{move.What}\". Which one should I move?", found, path => move with { Source = path });
+        if (found.Count > 1) return Which(T($"Several match \"{move.What}\". Which one should I move?", $"Намерих няколко за „{move.What}“. Кое да преместя?"), found, path => move with { Source = path });
 
         string source = found[0], name = Path.GetFileName(source.TrimEnd('\\'));
         (List<string> places, ActionReply? nowhere) = await PlacesAsync(move.Where, ct);
         if (nowhere is not null) return nowhere;
         places.RemoveAll(place => Inside(place, source)); // a folder can't go into itself
-        if (places.Count == 0) return new ActionReply($"{name} can't go into itself.");
+        if (places.Count == 0) return new ActionReply(T($"{name} can't go into itself.", $"{name} не може да се премести в себе си."));
         if (places.Count == 1) return await ChangeAsync(new FileChange(FileOp.Move, source, Path.Combine(places[0], name)));
-        return Which($"Several folders are called \"{move.Where}\". Which one should {name} go into?", places,
+        return Which(T($"Several folders are called \"{move.Where}\". Which one should {name} go into?", $"Има няколко папки с име „{move.Where}“. В коя да сложа {name}?"), places,
                      place => new FileChange(FileOp.Move, source, Path.Combine(place, name)));
     }
 
@@ -41,7 +42,8 @@ public sealed partial class WindowsActions
         if (CopyDestination(where) is { } known) return ([known], null);
         (List<string> found, ActionReply? missing) = await FindAsync(where, null, folders: true, ct);
         if (found.Count > 0) return (found, null);
-        return ([], missing ?? new ActionReply($"I couldn't find a place called \"{where}\". Say a folder's name, Documents, the USB, or a full path like D:\\School."));
+        return ([], missing ?? new ActionReply(T($"I couldn't find a place called \"{where}\". Say a folder's name, Documents, the USB, or a full path like D:\\School.",
+                                             $"Не намерих място с име „{where}“. Кажи име на папка, „Документи“, флашката или пълен път като D:\\School.")));
     }
 
     static bool Inside(string place, string source)
@@ -58,15 +60,15 @@ public sealed partial class WindowsActions
         return new ActionReply(question)
         {
             Files = hits,
-            Options = [.. hits.Take(4).Select(hit => new ActionOption(FileDescriber.Label(hit, hits), pick(hit.FullPath))), new ActionOption("Cancel", null)],
+            Options = [.. hits.Take(4).Select(hit => new ActionOption(FileDescriber.Label(hit, hits), pick(hit.FullPath))), new ActionOption(T("Cancel", "Отказ"), null)],
         };
     }
 
     async Task<ActionReply?> RenameAsync(RenameRequest rename, CancellationToken ct)
     {
         if (FilePlaces.CleanName(rename.NewName) is not { } name)
-            return new ActionReply($"\"{rename.NewName}\" can't be a name in Windows (no \\ / : * ? \" < > |). Try another one.");
-        return await PickAsync(rename.What, rename.Source, "rename", ct, source =>
+            return BadName(rename.NewName);
+        return await PickAsync(rename.What, rename.Source, T("rename", "преименувам"), ct, source =>
         {
             // "Rename it to CV 2026" keeps the file's type: CV 2026.pdf.
             string extension = Directory.Exists(source) ? "" : Path.GetExtension(source);
@@ -78,9 +80,10 @@ public sealed partial class WindowsActions
     async Task<ActionReply?> NewItemAsync(NewItemRequest item, CancellationToken ct)
     {
         if (FilePlaces.CleanName(item.Name) is not { } name)
-            return new ActionReply($"\"{item.Name}\" can't be a name in Windows (no \\ / : * ? \" < > |). Try another one.");
+            return BadName(item.Name);
         if (!item.Folder && item.Content is null && NewFileContent(Path.GetExtension(name)) is null)
-            return new ActionReply($"I can't make a new {Path.GetExtension(name)} file: no program on this PC makes empty ones. Word, Excel, PowerPoint and text files work: \"create a text file called {Path.GetFileNameWithoutExtension(name)}\".");
+            return new ActionReply(T($"I can't make a new {Path.GetExtension(name)} file: no program on this PC makes empty ones. Word, Excel, PowerPoint and text files work: \"create a text file called {Path.GetFileNameWithoutExtension(name)}\".",
+                                     $"Не мога да създам нов {Path.GetExtension(name)} файл: никоя програма на този компютър не прави празни такива. Мога Word, Excel, PowerPoint и текстови файлове: „създай текстов файл {Path.GetFileNameWithoutExtension(name)}“."));
         List<string> places = [Environment.GetFolderPath(Environment.SpecialFolder.Desktop)]; // no place said: the desktop
         if (item.Where.Length > 0)
         {
@@ -89,7 +92,7 @@ public sealed partial class WindowsActions
         }
         FileChange Make(string place) => new(item.Folder ? FileOp.NewFolder : FileOp.NewFile, "", Path.Combine(place, name), Content: item.Content);
         return places.Count == 1 ? await ChangeAsync(Make(places[0]))
-            : Which($"Several folders are called \"{item.Where}\". Which one should {name} go in?", places, Make);
+            : Which(T($"Several folders are called \"{item.Where}\". Which one should {name} go in?", $"Има няколко папки с име „{item.Where}“. В коя да сложа {name}?"), places, Make);
     }
 
     // The file or folder the words name: one goes straight to its change; several give a button each (each then shows its card).
@@ -99,24 +102,28 @@ public sealed partial class WindowsActions
         (List<string> found, ActionReply? missing) = await FindAsync(what, source, folders, ct);
         if (missing is not null || found.Count == 0) return missing;
         if (found.Count == 1) return await ChangeAsync(change(found[0]));
-        return Which($"Several match \"{what}\". Which one should I {verb}?", found, path => change(path));
+        return Which(T($"Several match \"{what}\". Which one should I {verb}?", $"Намерих няколко за „{what}“. Кое да {verb}?"), found, path => change(path));
     }
+
+    static ActionReply BadName(string typed) =>
+        new(T($"\"{typed}\" can't be a name in Windows (no \\ / : * ? \" < > |). Try another one.",
+              $"„{typed}“ не може да е име в Windows (без \\ / : * ? \" < > |). Опитай с друго."));
 
     // "Make a copy of CV.pdf called CV old" (in the same folder, or where it says): a copy with its own name, card and Undo.
     async Task<ActionReply?> NamedCopyAsync(CopyRequest copy, CancellationToken ct)
     {
         if (FilePlaces.CleanName(copy.NewName) is not { } name)
-            return new ActionReply($"\"{copy.NewName}\" can't be a name in Windows (no \\ / : * ? \" < > |). Try another one.");
+            return BadName(copy.NewName);
         string? place = null;
         if (copy.Where.Length > 0)
         {
             (List<string> places, ActionReply? nowhere) = await PlacesAsync(copy.Where, ct);
             if (nowhere is not null) return nowhere;
             if (places.Count > 1)
-                return Which($"Several folders are called \"{copy.Where}\". Which one should the copy go in?", places, path => copy with { Where = path });
+                return Which(T($"Several folders are called \"{copy.Where}\". Which one should the copy go in?", $"Има няколко папки с име „{copy.Where}“. В коя да сложа копието?"), places, path => copy with { Where = path });
             place = places[0];
         }
-        return await PickAsync(copy.What, copy.Source, "copy", ct, source =>
+        return await PickAsync(copy.What, copy.Source, T("copy", "копирам"), ct, source =>
         {
             string extension = Path.GetExtension(source);
             string full = name.EndsWith(extension, StringComparison.OrdinalIgnoreCase) ? name : name + extension;
@@ -134,10 +141,10 @@ public sealed partial class WindowsActions
             (List<string> places, ActionReply? nowhere) = await PlacesAsync(zip.Where, ct);
             if (nowhere is not null) return nowhere;
             if (places.Count > 1)
-                return Which($"Several folders are called \"{zip.Where}\". Which one should it be unzipped into?", places, path => zip with { Where = path });
+                return Which(T($"Several folders are called \"{zip.Where}\". Which one should it be unzipped into?", $"Има няколко папки с име „{zip.Where}“. В коя да го разархивирам?"), places, path => zip with { Where = path });
             place = places[0];
         }
-        return await PickAsync(zip.What, zip.Source, zip.Unzip ? "unzip" : "zip", ct, source =>
+        return await PickAsync(zip.What, zip.Source, zip.Unzip ? T("unzip", "разархивирам") : T("zip", "компресирам"), ct, source =>
         {
             string folder = place ?? Path.GetDirectoryName(source.TrimEnd('\\')) ?? "";
             string name = Directory.Exists(source) ? Path.GetFileName(source.TrimEnd('\\')) : Path.GetFileNameWithoutExtension(source);
@@ -158,9 +165,9 @@ public sealed partial class WindowsActions
         {
             (IReadOnlyList<InstalledApp> apps, int score) = catalog.Find(shortcut.What);
             if (apps.Count > 1 && score >= 60)
-                return new ActionReply($"Several apps match \"{shortcut.What}\". A shortcut to which one?")
+                return new ActionReply(T($"Several apps match \"{shortcut.What}\". A shortcut to which one?", $"Няколко програми съвпадат с „{shortcut.What}“. Към коя да е прекият път?"))
                 {
-                    Options = [.. apps.Take(4).Select(app => new ActionOption(app.Name, shortcut with { What = app.Name, Source = AppLink(app) })), new ActionOption("Cancel", null)],
+                    Options = [.. apps.Take(4).Select(app => new ActionOption(app.Name, shortcut with { What = app.Name, Source = AppLink(app) })), new ActionOption(T("Cancel", "Отказ"), null)],
                 };
             if (apps.Count == 1 && score >= 60) (to, label) = (AppLink(apps[0]), apps[0].Name);
         }
@@ -169,7 +176,7 @@ public sealed partial class WindowsActions
             bool folders = FolderWords().IsMatch(shortcut.What);
             (List<string> found, ActionReply? missing) = await FindAsync(shortcut.What, null, folders, ct);
             if (missing is not null || found.Count == 0) return missing;
-            if (found.Count > 1) return Which($"Several match \"{shortcut.What}\". A shortcut to which one?", found, path => shortcut with { Source = path });
+            if (found.Count > 1) return Which(T($"Several match \"{shortcut.What}\". A shortcut to which one?", $"Намерих няколко за „{shortcut.What}“. Към кое да е прекият път?"), found, path => shortcut with { Source = path });
             (to, label) = (found[0], Path.GetFileNameWithoutExtension(found[0].TrimEnd('\\')));
         }
 
@@ -182,7 +189,7 @@ public sealed partial class WindowsActions
         }
         string pointsTo = to;
         return places.Count == 1 ? await ChangeAsync(new FileChange(FileOp.Shortcut, pointsTo, Path.Combine(places[0], name)))
-            : Which($"Several folders are called \"{shortcut.Where}\". Which one should the shortcut go in?", places,
+            : Which(T($"Several folders are called \"{shortcut.Where}\". Which one should the shortcut go in?", $"Има няколко папки с име „{shortcut.Where}“. В коя да сложа прекия път?"), places,
                     place => new FileChange(FileOp.Shortcut, pointsTo, Path.Combine(place, name)));
     }
 
@@ -234,20 +241,23 @@ public sealed partial class WindowsActions
         bool moving = change.Op is FileOp.Move or FileOp.Rename;
         bool reading = change.Op is FileOp.CopyAs or FileOp.Zip or FileOp.Unzip;
         bool folder = (moving || reading) && Directory.Exists(change.Source);
-        if ((moving || reading) && !folder && !File.Exists(change.Source)) return new ActionReply("That isn't there anymore.");
+        if ((moving || reading) && !folder && !File.Exists(change.Source)) return new ActionReply(T("That isn't there anymore.", "Това вече го няма там."));
         if (change.Op == FileOp.Unzip && (folder || !change.Source.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)))
-            return new ActionReply($"{Path.GetFileName(change.Source.TrimEnd('\\'))} isn't a .zip file, so there's nothing to unzip.");
+            {
+            string notZip = Path.GetFileName(change.Source.TrimEnd('\\'));
+            return new ActionReply(T($"{notZip} isn't a .zip file, so there's nothing to unzip.", $"{notZip} не е .zip файл, така че няма какво да разархивирам."));
+        }
         // shortcut: copies with a new name are for files; folders can be zipped, or copied in File Explorer.
-        if (change.Op == FileOp.CopyAs && folder) return new ActionReply("Copying whole folders isn't supported yet. Zip it, or copy it in File Explorer.");
+        if (change.Op == FileOp.CopyAs && folder) return new ActionReply(T("Copying whole folders isn't supported yet. Zip it, or copy it in File Explorer.", "Още не мога да копирам цели папки. Компресирай я или я копирай от File Explorer."));
         string? problem = (moving ? FilePlaces.SourceProblem(change.Source, dataFolder) : null) ?? FilePlaces.Problem(change.Target, dataFolder);
-        if (problem is not null) return new ActionReply($"I can't do that: {problem}.");
+        if (problem is not null) return new ActionReply(T($"I can't do that: {problem}.", $"Не мога да го направя: {problem}."));
         string place = Path.GetDirectoryName(change.Target) ?? "";
-        if (!Directory.Exists(place)) return new ActionReply($"{place} isn't there anymore (a drive may have been unplugged).");
+        if (!Directory.Exists(place)) return Unplugged(place);
         if (change.Op == FileOp.Move && string.Equals(Path.GetDirectoryName(change.Source.TrimEnd('\\')), place, StringComparison.OrdinalIgnoreCase))
-            return new ActionReply($"{Path.GetFileName(change.Source)} is already in {FolderLabel(place)}.");
+            return new ActionReply(T($"{Path.GetFileName(change.Source)} is already in {FolderLabel(place)}.", $"{Path.GetFileName(change.Source)} вече е {InFolder(place)}."));
         // shortcut: Windows only moves whole folders within one drive; copy-then-delete across drives if people ask for it.
         if (folder && moving && !string.Equals(Path.GetPathRoot(change.Source), Path.GetPathRoot(change.Target), StringComparison.OrdinalIgnoreCase))
-            return new ActionReply("Moving a folder to another drive isn't supported yet. Copy it there in File Explorer instead.");
+            return new ActionReply(T("Moving a folder to another drive isn't supported yet. Copy it there in File Explorer instead.", "Още не мога да местя папка на друг диск. Копирай я там от File Explorer."));
 
         // A zip is checked before the card: Windows Security's scan, then the names inside. Programs in it get a card
         // even in automatic mode.
@@ -258,7 +268,8 @@ public sealed partial class WindowsActions
             string zipName = Path.GetFileName(change.Source);
             bool? threat = await DefenderFindsThreatAsync(change.Source);
             if (threat == true)
-                return new ActionReply($"Windows Security found a threat in {zipName}, so I didn't unzip it. Don't open it; Windows Security can remove it (Virus & threat protection).");
+                return new ActionReply(T($"Windows Security found a threat in {zipName}, so I didn't unzip it. Don't open it; Windows Security can remove it (Virus & threat protection).",
+                                         $"Сигурност в Windows откри заплаха в {zipName}, затова не го разархивирах. Не го отваряй; можеш да го премахнеш от Сигурност в Windows (Защита от вируси и заплахи)."));
             ZipSafety.Report report;
             try
             {
@@ -266,9 +277,9 @@ public sealed partial class WindowsActions
             }
             catch (InvalidDataException)
             {
-                return new ActionReply($"{zipName} isn't a zip I can read: it may be broken, or only half downloaded.");
+                return new ActionReply(T($"{zipName} isn't a zip I can read: it may be broken, or only half downloaded.", $"Не мога да прочета {zipName} като zip: може да е повреден или изтеглен само наполовина."));
             }
-            if (report.Danger is { } danger) return new ActionReply($"I didn't unzip {zipName}: {danger}.");
+            if (report.Danger is { } danger) return new ActionReply(T($"I didn't unzip {zipName}: {danger}.", $"Не разархивирах {zipName}: {danger}."));
             safety = ZipSafety.Describe(report, threat);
             careful = report.Careful;
         }
@@ -280,10 +291,11 @@ public sealed partial class WindowsActions
             {
                 Options = [new ActionOption(change.Op switch
                            {
-                               FileOp.Move => "Move it", FileOp.Rename => "Rename it", FileOp.CopyAs => "Copy it",
-                               FileOp.Zip => "Zip it", FileOp.Unzip => "Unzip it", _ => "Make it",
+                               FileOp.Move => T("Move it", "Премести го"), FileOp.Rename => T("Rename it", "Преименувай го"),
+                               FileOp.CopyAs => T("Copy it", "Копирай го"), FileOp.Zip => T("Zip it", "Компресирай го"),
+                               FileOp.Unzip => T("Unzip it", "Разархивирай го"), _ => T("Make it", "Създай го"),
                            }, change with { Confirmed = true }),
-                           new ActionOption("Cancel", null)],
+                           new ActionOption(T("Cancel", "Отказ"), null)],
             };
 
         try
@@ -292,14 +304,14 @@ public sealed partial class WindowsActions
         }
         catch (IOException ex) when (ex.HResult is unchecked((int)0x80070020) or unchecked((int)0x80070021)) // in use, locked
         {
-            return new ActionReply($"{Path.GetFileName(change.Source)} is open in another program. Close it there and try again.");
+            return new ActionReply(T($"{Path.GetFileName(change.Source)} is open in another program. Close it there and try again.", $"{Path.GetFileName(change.Source)} е отворен в друга програма. Затвори го там и опитай пак."));
         }
         FileChangeEntry entry = changeLog.Add(change.Op, change.Source, target, DateTime.Now);
         DiagnosticLog.Info($"File change from the chat: {change.Op}");
         return new ActionReply(Done(change.Op, change.Source, target) + (safety.Length > 0 ? "\n" + safety : ""))
         {
             Files = [new FileHit(target, Directory.Exists(target) ? Directory.GetLastWriteTime(target) : File.GetLastWriteTime(target))],
-            Options = [new ActionOption("Undo", new UndoFileChange(entry.Id))],
+            Options = [new ActionOption(T("Undo", "Отмени"), new UndoFileChange(entry.Id))],
         };
     }
 
@@ -399,38 +411,39 @@ public sealed partial class WindowsActions
     async Task<ActionReply> UndoAsync(UndoFileChange undo)
     {
         if (changeLog.Find(undo.Id, DateTime.Now) is not { } entry)
-            return new ActionReply(undo.Id is null ? "There's nothing to undo: I haven't moved, renamed or made anything in the last 7 days."
-                                                   : "That was already undone, or it's more than 7 days old.");
+            return new ActionReply(undo.Id is null ? T("There's nothing to undo: I haven't moved, renamed or made anything in the last 7 days.", "Няма какво да отменя: през последните 7 дни не преместих, не преименувах и не създадох нищо.")
+                                                   : T("That was already undone, or it's more than 7 days old.", "Това вече е отменено или е отпреди повече от 7 дни."));
         string name = Path.GetFileName(entry.To.TrimEnd('\\'));
         string result;
         switch (entry.Op)
         {
             case FileOp.Move or FileOp.Rename:
                 bool folder = Directory.Exists(entry.To);
-                if (!folder && !File.Exists(entry.To)) return Forget(entry, $"{name} isn't where I put it anymore, so there's nothing to put back.");
+                if (!folder && !File.Exists(entry.To)) return Forget(entry, T($"{name} isn't where I put it anymore, so there's nothing to put back.", $"{name} вече не е там, където го сложих, затова няма какво да върна."));
                 if (File.Exists(entry.From) || Directory.Exists(entry.From))
-                    return new ActionReply($"Something new is at {name}'s old place ({entry.From}), so I left it where it is.");
-                if (!Directory.Exists(Path.GetDirectoryName(entry.From))) return new ActionReply($"{Path.GetDirectoryName(entry.From)} isn't there anymore (a drive may have been unplugged).");
+                    return new ActionReply(T($"Something new is at {name}'s old place ({entry.From}), so I left it where it is.", $"На старото място на {name} ({entry.From}) вече има нещо друго, затова не го преместих."));
+                if (!Directory.Exists(Path.GetDirectoryName(entry.From))) return Unplugged(Path.GetDirectoryName(entry.From) ?? "");
                 await Task.Run(() => Do(entry.Op, entry.To, entry.From, folder));
-                result = $"Put back: {Path.GetFileName(entry.From)} is in {FolderLabel(Path.GetDirectoryName(entry.From) ?? "")} again.";
+                result = T($"Put back: {Path.GetFileName(entry.From)} is in {FolderLabel(Path.GetDirectoryName(entry.From) ?? "")} again.",
+                           $"Върнах го: {Path.GetFileName(entry.From)} пак е {InFolder(Path.GetDirectoryName(entry.From) ?? "")}.");
                 break;
             case FileOp.NewFolder:
-                if (!Directory.Exists(entry.To)) return Forget(entry, $"The folder {name} is already gone.");
-                if (Directory.EnumerateFileSystemEntries(entry.To).Any()) return new ActionReply($"{name} has things in it now, so I left it.");
+                if (!Directory.Exists(entry.To)) return Forget(entry, FolderGone(name));
+                if (Directory.EnumerateFileSystemEntries(entry.To).Any()) return new ActionReply(T($"{name} has things in it now, so I left it.", $"В {name} вече има неща, затова я оставих."));
                 Directory.Delete(entry.To);
-                result = $"Removed the folder {name}.";
+                result = T($"Removed the folder {name}.", $"Премахнах папката {name}.");
                 break;
             case FileOp.Unzip:
-                if (!Directory.Exists(entry.To)) return Forget(entry, $"The folder {name} is already gone.");
+                if (!Directory.Exists(entry.To)) return Forget(entry, FolderGone(name));
                 Microsoft.VisualBasic.FileIO.FileSystem.DeleteDirectory(entry.To,
                     Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs, Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin);
-                result = $"Moved the unzipped folder {name} to the Recycle Bin.";
+                result = T($"Moved the unzipped folder {name} to the Recycle Bin.", $"Преместих разархивираната папка {name} в кошчето.");
                 break;
             default:
-                if (!File.Exists(entry.To)) return Forget(entry, $"{name} is already gone.");
+                if (!File.Exists(entry.To)) return Forget(entry, T($"{name} is already gone.", $"{name} вече го няма."));
                 Microsoft.VisualBasic.FileIO.FileSystem.DeleteFile(entry.To,
                     Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs, Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin);
-                result = $"Moved {name} to the Recycle Bin.";
+                result = T($"Moved {name} to the Recycle Bin.", $"Преместих {name} в кошчето.");
                 break;
         }
         changeLog.Remove(entry.Id, DateTime.Now);
@@ -450,7 +463,28 @@ public sealed partial class WindowsActions
         return new ActionReply(text);
     }
 
-    static string Describe(FileOp op, string source, string target) => op switch
+    static ActionReply Unplugged(string folder) =>
+        new(T($"{folder} isn't there anymore (a drive may have been unplugged).", $"{folder} вече го няма (може някой диск да е изваден)."));
+
+    static string FolderGone(string name) => T($"The folder {name} is already gone.", $"Папката {name} вече я няма.");
+
+    // "на работния плот", "в „Документи“": the folder as it follows a verb in Bulgarian. Windows' own folders by the names it shows.
+    static string InFolder(string folder)
+    {
+        if (FolderLabel(folder) == "Desktop") return "на работния плот";
+        string name = BulgarianName(folder);
+        return (name.Length > 0 && "вфВФvfVF".Contains(name[0]) ? "във" : "в") + $" „{name}“";
+    }
+
+    static string FromFolder(string folder) => FolderLabel(folder) == "Desktop" ? "от работния плот" : $"от „{BulgarianName(folder)}“";
+
+    static string BulgarianName(string folder) => FolderLabel(folder) switch
+    {
+        "Documents" => "Документи", "Downloads" => "Изтегляния", "Pictures" => "Картини",
+        "Music" => "Музика", "Videos" => "Видеоклипове", string label => label,
+    };
+
+    static string Describe(FileOp op, string source, string target) => Bulgarian ? DescribeInBulgarian(op, source, target) : op switch
     {
         FileOp.Move => $"Move {Path.GetFileName(source.TrimEnd('\\'))} from {FolderLabel(Path.GetDirectoryName(source.TrimEnd('\\')) ?? "")} to {FolderLabel(Path.GetDirectoryName(target) ?? "")}"
                        + (Path.GetFileName(target) == Path.GetFileName(source.TrimEnd('\\')) ? "" : $" as {Path.GetFileName(target)} (one with that name is already there)"),
@@ -463,7 +497,42 @@ public sealed partial class WindowsActions
         _ => $"Make a new file, {Path.GetFileName(target)}, in {FolderLabel(Path.GetDirectoryName(target) ?? "")}",
     };
 
-    static string Done(FileOp op, string source, string target) => op switch
+    static string DescribeInBulgarian(FileOp op, string source, string target)
+    {
+        string name = Path.GetFileName(source.TrimEnd('\\')), made = Path.GetFileName(target);
+        string into = InFolder(Path.GetDirectoryName(target) ?? "");
+        return op switch
+        {
+            FileOp.Move => $"Да преместя ли {name} {FromFolder(Path.GetDirectoryName(source.TrimEnd('\\')) ?? "")} {into}"
+                           + (made == name ? "" : $" като {made} (там вече има нещо с това име)"),
+            FileOp.Rename => $"Да преименувам ли {name} на {made}",
+            FileOp.NewFolder => $"Да създам ли нова папка {made} {into}",
+            FileOp.CopyAs => $"Да копирам ли {name} като {made} {into}",
+            FileOp.Zip => $"Да компресирам ли {name} в {made}",
+            FileOp.Unzip => $"Да разархивирам ли {name} в нова папка {made} {into}",
+            FileOp.Shortcut => $"Да сложа ли пряк път {Path.GetFileNameWithoutExtension(target)} {into}",
+            _ => $"Да създам ли нов файл {made} {into}",
+        };
+    }
+
+    static string DoneInBulgarian(FileOp op, string source, string target)
+    {
+        string name = Path.GetFileName(source.TrimEnd('\\')), made = Path.GetFileName(target);
+        string into = InFolder(Path.GetDirectoryName(target) ?? "");
+        return op switch
+        {
+            FileOp.Move => $"Преместих {made} {into}.",
+            FileOp.Rename => $"Преименувах {name} на {made}.",
+            FileOp.NewFolder => $"Създадох папката {made} {into}.",
+            FileOp.CopyAs => $"Направих копие, {made}, {into}.",
+            FileOp.Zip => $"Компресирах го: {made} е {into}.",
+            FileOp.Unzip => $"Разархивирах го в {made}, {into}.",
+            FileOp.Shortcut => $"Сложих пряк път {Path.GetFileNameWithoutExtension(target)} {into}.",
+            _ => $"Създадох {made} {into}.",
+        };
+    }
+
+    static string Done(FileOp op, string source, string target) => Bulgarian ? DoneInBulgarian(op, source, target) : op switch
     {
         FileOp.Move => $"Moved {Path.GetFileName(target)} to {FolderLabel(Path.GetDirectoryName(target) ?? "")}.",
         FileOp.Rename => $"Renamed {Path.GetFileName(source.TrimEnd('\\'))} to {Path.GetFileName(target)}.",

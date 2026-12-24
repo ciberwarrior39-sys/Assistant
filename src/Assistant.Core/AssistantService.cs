@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Assistant.Core.Actions;
+using Assistant.Core.Trouble;
 using Assistant.Core.Agenda;
 using Assistant.Core.Diagnostics;
 using Assistant.Core.Guide;
@@ -14,6 +15,7 @@ using Assistant.Core.Organizer;
 using Assistant.Core.Search;
 using Assistant.Core.Tools;
 using Assistant.Core.Understanding;
+using static Assistant.Core.ReplyLanguage;
 
 namespace Assistant.Core;
 
@@ -201,6 +203,10 @@ public sealed partial class AssistantService
     /// <summary>The message being answered. Memory tools check it, so only the user's own words can trigger a save.</summary>
     public string CurrentUserText { get; private set; } = "";
 
+    bool bulgarian; // the last message's language, for the buttons under its answer too
+
+    void AnswerLike(string message) => Bulgarian = bulgarian = IsBulgarian(message);
+
     bool nothingFound; // the last tool in this turn found nothing
     string route = "local"; // which part of the app answers this turn (AssistantReply.Route)
     bool localAsked;        // the local model saw this turn's message
@@ -240,6 +246,15 @@ public sealed partial class AssistantService
     const int MaxPickedFactChars = 400;
     const int MaxPickedConversations = 2;  // earlier-conversation notes added to the local prompt
     const int MaxPickedConversationChars = 400;
+
+    static string NotConnected => T("Cloud chat isn't connected. Settings > Privacy and cloud can connect it.",
+                                    "Облачният чат не е свързан. Можеш да го свържеш от настройките (Settings > Privacy and cloud).");
+
+    static string CloudQuiet => T("The cloud chat isn't answering right now (the free quota may be used up). Try again in a minute.",
+                                  "Облачният чат не отговаря в момента (може безплатният лимит да е свършил). Опитай пак след минута.");
+
+    const string LiteHelpBg = "В режим Lite изпълнявам преки молби: „намери CV-то ми“, „какво правих днес?“, „какво знаеш за мен?“, „запомни, че …“, „хвърли монета“ или " +
+                              "„сложи таймер за 5 минути“. За разговори свържи безплатния облачен чат от настройките (Settings > Privacy and cloud).";
 
     const string LiteHelp = """
         In Lite mode I answer direct requests: "find my CV", "documents I edited today", "what did I do today?",
@@ -281,6 +296,7 @@ public sealed partial class AssistantService
     {
         int turnStart = history.Count;
         CurrentUserText = userText;
+        AnswerLike(rewriteOf ?? userText);
         turnFiles = null;
         turnFocus = null;
         turnSearch = null;
@@ -311,7 +327,7 @@ public sealed partial class AssistantService
                 MarkPrivate("guide");
                 Guide.Point(marked);
                 guideShownAt = DateTime.UtcNow;
-                return Finish($"I'm standing right next to \"{GuideMatch.Shown(marked.Name)}\".", files, notes, 0, "local");
+                return Finish(StandingNextTo(marked), files, notes, 0, "local");
             }
             if (guideTask is { } unfinished && GuideRequest.Next(userText))
             {
@@ -385,17 +401,18 @@ public sealed partial class AssistantService
                 turnFiles = pick.Choices;
                 turnPendingReveal = pick.Reveal;
                 // "Show" a file in its folder; a folder itself is just opened.
-                string verb = pick.Reveal && pick.Choices.Any(choice => !Directory.Exists(choice.FullPath)) ? "show" : "open";
-                string which = pick.Problem is { } past ? $"{past} Which one should I {verb}?" : $"Which one should I {verb}?";
-                return Finish($"{which} Press it below, or say \"the first one\", \"the second one\"…", files, notes, 0, "local")
+                bool show = pick.Reveal && pick.Choices.Any(choice => !Directory.Exists(choice.FullPath));
+                string verb = show ? T("show", "покажа") : T("open", "отворя");
+                string which = (pick.Problem is { } past ? past + " " : "") + (Bulgarian ? $"Кое да {verb}?" : $"Which one should I {verb}?");
+                return Finish(which + T(" Press it below, or say \"the first one\", \"the second one\"…", " Натисни го отдолу или кажи „първото“, „второто“…"), files, notes, 0, "local")
                     with { Options = [.. pick.Choices.Take(4).Select(choice => new ActionOption(FileDescriber.Label(choice, pick.Choices), new OpenFoundFile(choice.FullPath, pick.Reveal))),
-                                      new ActionOption("Cancel", null)] };
+                                      new ActionOption(T("Cancel", "Отказ"), null)] };
             }
             ActionReply? opened = await Actions.RunAsync(new OpenFoundFile(pick.File.FullPath, pick.Reveal), ct);
             turnFiles = pick.Choices;
             turnFocus = pick.File;
             files.AddRange(opened?.Files ?? []);
-            return Finish(opened?.Text ?? "I couldn't open it.", files, notes, 0, "local") with { Options = opened?.Options ?? [] };
+            return Finish(opened?.Text ?? T("I couldn't open it.", "Не успях да го отворя."), files, notes, 0, "local") with { Options = opened?.Options ?? [] };
         }
 
         // "A folder, perhaps?" right after a file search: the same search again, for folders (or "files?" for files).
@@ -466,9 +483,9 @@ public sealed partial class AssistantService
         RoutedCall? routed = IntentRouter.Route(userText, memory);
         if (routed is { Tool: "look_at_screen" }) route = "help";
         if (routed is { Tool: "look_at_screen" } && !tools.ContainsKey("look_at_screen"))
-            return Finish("Screen reading is off in Lite mode. Settings > Performance can turn it on.", files, notes, 0, "local");
+            return Finish(T("Screen reading is off in Lite mode. Settings > Performance can turn it on.", "В режим Lite не чета екрана. Може да се включи от настройките (Settings > Performance)."), files, notes, 0, "local");
         if (routed is { Tool: "look_at_screen" } && CloudOnly)
-            return Finish("Game mode is on, so I don't look at the screen until the game is closed.", files, notes, 0, "local");
+            return Finish(T("Game mode is on, so I don't look at the screen until the game is closed.", "Върви игра, затова няма да гледам екрана, докато не я затвориш."), files, notes, 0, "local");
 
         route = "local";
         if (routed is not null && tools.ContainsKey(routed.Tool) && !(CloudOnly && routed.Tool == "look_at_screen"))
@@ -567,8 +584,10 @@ public sealed partial class AssistantService
             {
                 DiagnosticLog.Info("Cloud unavailable for a factual question; not guessing");
                 route = "no_answer";
-                return Finish("Cloud chat isn't answering right now (its free limit may be used up for the moment), and the small " +
-                              "offline model isn't reliable for facts, so I won't guess. Try again in a minute.",
+                return Finish(T("Cloud chat isn't answering right now (its free limit may be used up for the moment), and the small " +
+                                "offline model isn't reliable for facts, so I won't guess. Try again in a minute.",
+                                "Облачният чат не отговаря в момента (може безплатният лимит да е свършил), а малкият модел на компютъра не е " +
+                                "надежден за факти, затова няма да гадая. Опитай пак след минута."),
                               files, notes, 0, "local, cloud unavailable") with { RetryQuestion = userText };
             }
             DiagnosticLog.Info("Cloud unavailable; asking the local model");
@@ -581,7 +600,8 @@ public sealed partial class AssistantService
             if (memoryRequest)
             {
                 route = "help";
-                return Finish("Game mode is on, so I can't work that out right now. Try \"remember that ...\" or ask again after the game.", files, notes, toolCalls, "local");
+                return Finish(T("Game mode is on, so I can't work that out right now. Try \"remember that ...\" or ask again after the game.",
+                                "Върви игра, затова сега не мога да го разбера. Опитай със „запомни, че …“ или ме питай пак след играта."), files, notes, toolCalls, "local");
             }
 
             (CloudReply? gameModeReply, LookedUp? gameModeFacts) = await AskCloudForChatAsync(ct);
@@ -598,11 +618,14 @@ public sealed partial class AssistantService
             }
             route = "help";
             string help = memoryRequest
-                ? "I couldn't tell what to remember or forget. Try \"remember that ...\" or \"forget ...\" with the words after it."
+                ? T("I couldn't tell what to remember or forget. Try \"remember that ...\" or \"forget ...\" with the words after it.",
+                    "Не разбрах какво да запомня или забравя. Опитай със „запомни, че …“ или „забрави …“ и думите след това.")
                 : cloud is { IsConfigured: true }
-                    ? "The cloud chat isn't answering right now, and Lite mode has no local model to fall back on. " +
-                      "Direct requests still work, like \"find my CV\" or \"what did I do today?\"."
-                    : string.Join(" ", LiteHelp.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries));
+                    ? T("The cloud chat isn't answering right now, and Lite mode has no local model to fall back on. " +
+                        "Direct requests still work, like \"find my CV\" or \"what did I do today?\".",
+                        "Облачният чат не отговаря в момента, а в режим Lite няма модел на компютъра, който да го замести. " +
+                        "Преките молби работят, например „намери CV-то ми“ или „какво правих днес?“.")
+                    : Bulgarian ? LiteHelpBg : string.Join(" ", LiteHelp.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries));
             return Finish(help, files, notes, toolCalls, cloud is { IsConfigured: true } && !memoryRequest ? "local, cloud unavailable" : "local");
         }
 
@@ -633,7 +656,7 @@ public sealed partial class AssistantService
                     ? string.Join(" ", replies.Distinct())
                     : response.Content.Length > 0
                         ? CheckPaths(response.Content, files)
-                        : files.Count > 0 ? "Here's what I found." : "I'm not sure how to help with that.";
+                        : files.Count > 0 ? T("Here's what I found.", "Ето какво намерих.") : T("I'm not sure how to help with that.", "Не съм сигурен как да помогна с това.");
                 if (replies.Count == 0) AddPathCards(text, files);
                 // The small model sometimes says "got it" without saving: then the app saves the user's own words.
                 if (saveRequest && !rememberCalled)
@@ -659,7 +682,7 @@ public sealed partial class AssistantService
         }
 
         // The model kept calling tools; stop and show what was found.
-        return Finish(files.Count > 0 ? "Here's what I found." : "Sorry, I couldn't work that out.", files, notes, toolCalls, "local");
+        return Finish(files.Count > 0 ? T("Here's what I found.", "Ето какво намерих.") : T("Sorry, I couldn't work that out.", "Съжалявам, не успях да се справя с това."), files, notes, toolCalls, "local");
     }
 
     /// <summary>
@@ -694,7 +717,7 @@ public sealed partial class AssistantService
                                     || path.StartsWith(source, StringComparison.OrdinalIgnoreCase))) continue;
 
             DiagnosticLog.Info("Local reply named a path it wasn't given; replaced");
-            return "I'm not sure where that is. Ask me to find it by name, for example \"find my CV\".";
+            return T("I'm not sure where that is. Ask me to find it by name, for example \"find my CV\".", "Не съм сигурен къде е това. Помоли ме да го намеря по име, например „намери CV-то ми“.");
         }
         return text;
     }
@@ -706,13 +729,13 @@ public sealed partial class AssistantService
     string SaveDirectly(string userText, List<string> notes)
     {
         if (memory is null || RememberTool.FromMessage(userText) is not { } saved)
-            return "I'm not sure what to remember. Try \"remember that ...\" with the fact after it.";
+            return T("I'm not sure what to remember. Try \"remember that ...\" with the fact after it.", "Не разбрах какво да запомня. Опитай със „запомни, че …“ и това, което да запомня.");
 
-        if (!memory.Add(saved.Kind, saved.Fact, "you asked me to remember it")) return "I already had that saved.";
+        if (!memory.Add(saved.Kind, saved.Fact, "you asked me to remember it")) return T("I already had that saved.", "Това вече го имам записано.");
 
         DiagnosticLog.Info("Model skipped the remember tool; saved by the app");
-        notes.Add($"Saved to {Path.GetFileName(memory.FileFor(saved.Kind))}: {saved.Fact}");
-        return "Got it, I'll remember that.";
+        notes.Add($"{T("Saved to", "Записано в")} {Path.GetFileName(memory.FileFor(saved.Kind))}: {saved.Fact}");
+        return T("Got it, I'll remember that.", "Добре, ще го запомня.");
     }
 
     /// <summary>
@@ -796,6 +819,7 @@ public sealed partial class AssistantService
     /// <summary>A button under an action reply was pressed (an app chosen, or "Empty the Recycle Bin").</summary>
     public async Task<AssistantReply> RunActionAsync(ActionIntent intent, CancellationToken ct)
     {
+        Bulgarian = intent is TroubleIntent trouble ? trouble.Bulgarian : bulgarian;
         // The guide's own buttons: none of these is added to the chat history.
         if (Guide is not null)
         {
@@ -805,10 +829,10 @@ public sealed partial class AssistantService
                     return await GuideAsync(find.What, named: true, kind: "", done: "", ct);
                 case ShowElement show:
                     Mark(show.Element);
-                    return GuideReply($"Marked \"{GuideMatch.Shown(show.Element.Name)}\" with a ring.", [CantSee(show.Element)]);
+                    return GuideReply(Bulgarian ? $"Отбелязах „{GuideMatch.Shown(show.Element.Name)}“ с кръг." : $"Marked \"{GuideMatch.Shown(show.Element.Name)}\" with a ring.", [CantSee(show.Element)]);
                 case PointAtElement point:
                     Guide.Point(point.Element);
-                    return GuideReply($"I'm standing right next to \"{GuideMatch.Shown(point.Element.Name)}\".", []);
+                    return GuideReply(StandingNextTo(point.Element), []);
                 case GuideNextStep next:
                     return await GuideAsync(next.Task, named: false, kind: "", next.Done, ct);
             }
@@ -831,7 +855,7 @@ public sealed partial class AssistantService
         ActionReply? done = Actions is null ? null : await Actions.RunAsync(intent, ct);
         // A button that moved, made or copied something: what it shows is what "it" means next ("rename it to Pesho").
         if (done is { Files.Count: > 0 }) Conversation.Add("(pressed a button)", "action", done.Text, DateTime.Now, done.Files);
-        string nothing = intent is OpenTarget open ? $"I couldn't find \"{open.Name}\" on this PC." : "I couldn't do that anymore.";
+        string nothing = intent is OpenTarget open ? (Bulgarian ? $"Не намерих „{open.Name}“ на този компютър." : $"I couldn't find \"{open.Name}\" on this PC.") : T("I couldn't do that anymore.", "Това вече не може да се направи.");
         return new AssistantReply(done?.Text ?? nothing, done?.Files ?? [], 0, "local")
         {
             Options = done?.Options ?? [],
@@ -909,6 +933,10 @@ public sealed partial class AssistantService
     // What to say when a follow-up reads as a calendar or mail question that no rule can answer.
     static string? FollowUpHelp(string feature) => feature switch
     {
+        "calendar" when Bulgarian => "Приех го като въпрос за календара, но мога да погледна само днес, утре, вчера, ден от седмицата („в петък“), тази, " +
+                                     "следващата или миналата седмица, или следващото ти събитие. Опитай с някое от тях.",
+        "mail" when Bulgarian => "Приех го като въпрос за пощата, но мога да покажа само непрочетените писма, най-новото писмо или писмата от някого през " +
+                                 "последните 7 дни („писа ли ми Иван?“), във всички пощи или в една от тях.",
         "calendar" => "I took that as a calendar question, but I can only look up today, tomorrow, yesterday, a weekday (\"on Friday\", " +
                       "\"last Monday\"), this week, next week, last week, or your next event. Try one of those.",
         "mail" => "I took that as a mail question, but I can only show unread mail, your newest email, or mail from someone in the last 7 days " +
@@ -959,7 +987,10 @@ public sealed partial class AssistantService
     static AssistantReply GuideReply(string text, IReadOnlyList<ActionOption> options) =>
         new(text, [], 0, "local") { Options = options, Route = "guide" };
 
-    static ActionOption CantSee(UiElement element) => new("I can't see it", new PointAtElement(element));
+    static ActionOption CantSee(UiElement element) => new(T("I can't see it", "Не го виждам"), new PointAtElement(element));
+
+    static string StandingNextTo(UiElement element) =>
+        Bulgarian ? $"Стоя точно до „{GuideMatch.Shown(element.Name)}“." : $"I'm standing right next to \"{GuideMatch.Shown(element.Name)}\".";
 
     /// <summary>
     /// Finds what was asked for in the window the user was in and marks it. A name is matched by code; a task ("change
@@ -968,11 +999,12 @@ public sealed partial class AssistantService
     /// </summary>
     async Task<AssistantReply> GuideAsync(string what, bool named, string kind, string done, CancellationToken ct)
     {
-        if (CloudOnly) return GuideReply("Game mode is on, so I don't look at other windows until the game is closed.", []);
+        if (CloudOnly) return GuideReply(T("Game mode is on, so I don't look at other windows until the game is closed.", "Върви игра, затова няма да гледам други прозорци, докато не я затвориш."), []);
         UiScan scan = await Guide!.ScanAsync(ct);
-        if (scan.Window is not { } window) return GuideReply(scan.Problem ?? "I couldn't look at that window.", []);
+        if (scan.Window is not { } window) return GuideReply(scan.Problem ?? T("I couldn't look at that window.", "Не успях да погледна този прозорец."), []);
         if (window.Elements.Count == 0)
-            return GuideReply($"{window.App} doesn't tell Windows what's in its window, so I can't see its buttons. " +
+            return GuideReply(Bulgarian ? $"{window.App} не казва на Windows какво има в прозореца му, затова не виждам бутоните. Така е при игрите и при някои по-стари програми."
+                              : $"{window.App} doesn't tell Windows what's in its window, so I can't see its buttons. " +
                               "Games and a few older programs are like that.", []);
         DiagnosticLog.Info($"Guide: {window.Elements.Count} controls read{(window.Complete ? "" : " (cut short)")}");
 
@@ -980,13 +1012,14 @@ public sealed partial class AssistantService
         if (GuideMatch.Best(candidates) is { } best)
         {
             Mark(best);
-            return GuideReply($"It's here in {window.App}: {GuideMatch.Describe(best, window)}. I've put a ring around it.", [CantSee(best)]);
+            return GuideReply(Bulgarian ? $"Тук е, в {window.App}: {GuideMatch.Describe(best, window)}. Сложих кръг около него."
+                              : $"It's here in {window.App}: {GuideMatch.Describe(best, window)}. I've put a ring around it.", [CantSee(best)]);
         }
         if (candidates.Count > 1 && candidates[0].Score >= GuideMatch.Sure)
         {
-            return GuideReply($"A few things in {window.App} fit. Which one?",
+            return GuideReply(Bulgarian ? $"Няколко неща в {window.App} съвпадат. Кое точно?" : $"A few things in {window.App} fit. Which one?",
                               [.. candidates.Take(4).Select(candidate => new ActionOption(GuideMatch.Describe(candidate.Element, window), new ShowElement(candidate.Element))),
-                               new ActionOption("None of these", null)]);
+                               new ActionOption(T("None of these", "Никое от тях"), null)]);
         }
 
         // No control has that name: it may sit behind a menu or a tab. A model picks where to start.
@@ -999,21 +1032,26 @@ public sealed partial class AssistantService
             string names = GuideMatch.Listing(window, GuideCloudChoices);
             if (names.Length > 0)
             {
-                return GuideReply($"I don't see a control named like that in {window.App}, and I couldn't work out where to start. " +
+                return GuideReply(Bulgarian ? $"Не виждам нищо с такова име в {window.App} и не успях да разбера откъде да започнеш. Облачният чат може да избере по имената на бутоните " +
+                                              "в този прозорец. Ето точно какво ще се изпрати:"
+                                  : $"I don't see a control named like that in {window.App}, and I couldn't work out where to start. " +
                                   "Cloud chat can pick from the names of the buttons in that window. Here is exactly what would be sent:", [])
                     with { GuideCloud = new GuideCloudOffer(Steps(task, done), names) };
             }
         }
-        return GuideReply($"I couldn't find that in {window.App}. If it's inside a menu, open the menu and ask me again.", []);
+        return GuideReply(Bulgarian ? $"Не го намерих в {window.App}. Ако е в някое меню, отвори менюто и ме питай пак."
+                          : $"I couldn't find that in {window.App}. If it's inside a menu, open the menu and ask me again.", []);
     }
 
     AssistantReply GuideStep(UiElement element, UiWindow window, string task, string done)
     {
         string clicked = done.Length == 0 ? GuideMatch.Shown(element.Name) : $"{done}, then {GuideMatch.Shown(element.Name)}";
         Mark(element, task, clicked);
-        return GuideReply($"{(done.Length == 0 ? "Start here" : "Now here")}: {GuideMatch.Describe(element, window)}. I've put a ring around it. " +
+        return GuideReply(Bulgarian ? $"{(done.Length == 0 ? "Започни оттук" : "Сега тук")}: {GuideMatch.Describe(element, window)}. Сложих кръг около него. " +
+                                      "Натисни го ти, а после, ако има още за правене, натисни „Следваща стъпка“ (или напиши „готово“)."
+                          : $"{(done.Length == 0 ? "Start here" : "Now here")}: {GuideMatch.Describe(element, window)}. I've put a ring around it. " +
                           "Click it yourself, then press Next step (or type \"next\") if there is more to do.",
-                          [new ActionOption("Next step", new GuideNextStep(task, clicked)), CantSee(element)]);
+                          [new ActionOption(T("Next step", "Следваща стъпка"), new GuideNextStep(task, clicked)), CantSee(element)]);
     }
 
     static string Steps(string task, string done) => done.Length == 0 ? task : $"{task} (already clicked: {done})";
@@ -1057,20 +1095,23 @@ public sealed partial class AssistantService
     /// </summary>
     public async Task<AssistantReply> GuideWithCloudAsync(string task, string names, CancellationToken ct)
     {
+        Bulgarian = bulgarian;
         if (Guide is null || cloud is not { IsConfigured: true })
-            return new AssistantReply("Cloud chat isn't connected. Settings > Privacy and cloud can connect it.", [], 0, "local");
+            return new AssistantReply(NotConnected, [], 0, "local");
         UiScan scan = await Guide.ScanAsync(ct);
-        if (scan.Window is not { } window) return GuideReply(scan.Problem ?? "I couldn't look at that window anymore.", []);
+        if (scan.Window is not { } window) return GuideReply(scan.Problem ?? T("I couldn't look at that window anymore.", "Вече не мога да погледна този прозорец."), []);
 
         UiElement? picked = await GuidePickAsync(task.Trim(), done: "", window, GuideCloudChoices, names.Trim(), ct);
         if (picked is null)
-            return GuideReply($"Cloud chat didn't find a place to start in {window.App} either. If it's inside a menu, open the menu and ask me again.", []);
+            return GuideReply(Bulgarian ? $"И облачният чат не намери откъде да започнеш в {window.App}. Ако е в някое меню, отвори менюто и ме питай пак."
+                              : $"Cloud chat didn't find a place to start in {window.App} either. If it's inside a menu, open the menu and ask me again.", []);
         Mark(picked, task.Trim(), GuideMatch.Shown(picked.Name));
-        return new AssistantReply($"Start here: {GuideMatch.Describe(picked, window)}. I've put a ring around it. " +
+        return new AssistantReply(Bulgarian ? $"Започни оттук: {GuideMatch.Describe(picked, window)}. Сложих кръг около него. Натисни го ти, а после, ако има още за правене, натисни „Следваща стъпка“."
+                                  : $"Start here: {GuideMatch.Describe(picked, window)}. I've put a ring around it. " +
                                   "Click it yourself, then press Next step if there is more to do.", [], 0, "cloud chat")
         {
             Route = "guide",
-            Options = [new ActionOption("Next step", new GuideNextStep(task.Trim(), GuideMatch.Shown(picked.Name))), CantSee(picked)],
+            Options = [new ActionOption(T("Next step", "Следваща стъпка"), new GuideNextStep(task.Trim(), GuideMatch.Shown(picked.Name))), CantSee(picked)],
         };
     }
 
@@ -1084,17 +1125,19 @@ public sealed partial class AssistantService
     /// </summary>
     public async Task<AssistantReply> HelpWithTextAsync(TextTask task, string text, string? question, CancellationToken ct)
     {
+        Bulgarian = bulgarian;
         string used = TextHelp.Cut(text, TextHelp.LocalLimit(task));
         var notes = new List<string>();
         if (used.Length < text.Trim().Length)
         {
-            notes.Add($"Used the first {used.Length:N0} of {text.Trim().Length:N0} characters" +
+            notes.Add(Bulgarian ? $"Използвах първите {used.Length} от {text.Trim().Length} знака" + (CloudAvailable ? $"; облачният чат поема до {TextHelp.MaxCloudChars}." : ".")
+                      : $"Used the first {used.Length:N0} of {text.Trim().Length:N0} characters" +
                       (CloudAvailable ? $"; cloud chat can take up to {TextHelp.MaxCloudChars:N0}." : "."));
         }
 
         LlmResponse response = await llm.ChatAsync(TextHelp.Messages(task, used, question), [], ct);
         string answer = MathText.Readable(response.Content);
-        if (answer.Length == 0) answer = "I couldn't come up with anything for that text.";
+        if (answer.Length == 0) answer = T("I couldn't come up with anything for that text.", "Не успях да измисля нищо за този текст.");
         return new AssistantReply(answer, [], 0, "local")
         {
             Notes = notes,
@@ -1109,8 +1152,9 @@ public sealed partial class AssistantService
     /// </summary>
     public async Task<AssistantReply> AskCloudAboutTextAsync(string instruction, string text, CancellationToken ct)
     {
+        Bulgarian = bulgarian;
         if (cloud is not { IsConfigured: true })
-            return new AssistantReply("Cloud chat isn't connected. Settings > Privacy and cloud can connect it.", [], 0, "local");
+            return new AssistantReply(NotConnected, [], 0, "local");
 
         var messages = new List<ChatMessage>
         {
@@ -1119,7 +1163,7 @@ public sealed partial class AssistantService
         };
         CloudReply? answer = await cloud.AskAsync(messages, new CloudRequest(2400, 0.3), ct);
         if (answer is null)
-            return new AssistantReply("The cloud chat isn't answering right now (the free quota may be used up). Try again in a minute.",
+            return new AssistantReply(CloudQuiet,
                                       [], 0, "local, cloud unavailable");
         return new AssistantReply(MathText.Readable(answer.Text), [], 0, answer.Provider);
     }
@@ -1131,8 +1175,9 @@ public sealed partial class AssistantService
     /// </summary>
     public async Task<AssistantReply> AskCloudAboutFoundAsync(string question, string text, Masked found, CancellationToken ct)
     {
+        Bulgarian = bulgarian;
         if (cloud is not { IsConfigured: true })
-            return new AssistantReply("Cloud chat isn't connected. Settings > Privacy and cloud can connect it.", [], 0, "local");
+            return new AssistantReply(NotConnected, [], 0, "local");
 
         var messages = new List<ChatMessage>
         {
@@ -1141,7 +1186,7 @@ public sealed partial class AssistantService
         };
         CloudReply? answer = await cloud.AskAsync(messages, new CloudRequest(1200, 0.5), ct);
         if (answer is null)
-            return new AssistantReply("The cloud chat isn't answering right now (the free quota may be used up). Try again in a minute.",
+            return new AssistantReply(CloudQuiet,
                                       [], 0, "local, cloud unavailable");
         return new AssistantReply(MathText.Readable(found.Restore(answer.Text)), [], 0, answer.Provider);
     }
@@ -1178,7 +1223,7 @@ public sealed partial class AssistantService
         string? what = intent switch
         {
             MoveRequest move => move.What, RenameRequest rename => rename.What, CopyRequest copy => copy.What,
-            LinkRequest shortcut => shortcut.What, ZipRequest zip => zip.What, _ => null,
+            LinkRequest shortcut => shortcut.What, ZipRequest zip => zip.What, FileInUseCheck inUse => inUse.What, _ => null,
         };
         if (what is null || FileFollowUps.Parse("open " + what, Conversation.Recent(DateTime.Now)) is not { File: { } file }) return intent;
         return intent switch
@@ -1188,6 +1233,7 @@ public sealed partial class AssistantService
             CopyRequest copy => copy with { Source = file.FullPath },
             LinkRequest shortcut => shortcut with { Source = file.FullPath },
             ZipRequest zip => zip with { Source = file.FullPath },
+            FileInUseCheck inUse => inUse with { Source = file.FullPath },
             _ => intent,
         };
     }
@@ -1213,8 +1259,9 @@ public sealed partial class AssistantService
     /// </summary>
     public async Task<AssistantReply> AskCloudAboutScreenAsync(string question, string screenText, CancellationToken ct)
     {
+        Bulgarian = bulgarian;
         if (cloud is not { IsConfigured: true })
-            return new AssistantReply("Cloud chat isn't connected. Settings > Privacy and cloud can connect it.", [], 0, "local");
+            return new AssistantReply(NotConnected, [], 0, "local");
 
         var messages = new List<ChatMessage>
         {
@@ -1224,7 +1271,7 @@ public sealed partial class AssistantService
         // An exercise: think longer, and run the sums in Python where the provider allows it.
         CloudReply? answer = await cloud.AskAsync(messages, new CloudRequest(SolveMaxTokens, 0.2, "medium", Code: CloudWebTools), ct);
         if (answer is null)
-            return new AssistantReply("The cloud chat isn't answering right now (the free quota may be used up). Try again in a minute.",
+            return new AssistantReply(CloudQuiet,
                                       [], 0, "local, cloud unavailable");
 
         string text = MathText.Readable(answer.Text);
@@ -1288,15 +1335,13 @@ public sealed partial class AssistantService
     {
         // An action the model asked for becomes a button, labelled by the app. Nothing runs until it is pressed, and
         // what it does is not added to the chat that later goes to the cloud.
-        IReadOnlyList<ActionOption> offers = ActionCatalog.Offers(reply.Calls);
+        IReadOnlyList<ActionOption> offers = ActionCatalog.Offers(reply.Calls, Bulgarian);
         if (offers.Count > 0)
         {
             route = "cloud>offer";
             DiagnosticLog.Info($"Cloud chat offered {offers.Count} action(s), shown as buttons");
-            bool cyrillic = CurrentUserText.Any(letter => letter is >= '\u0400' and <= '\u04FF');
             string say = reply.Text.Length > 0 ? reply.Text
-                       : cyrillic ? "Мога да го направя. Натисни бутона:"
-                       : "I can do that. Press the button:";
+                       : T("I can do that. Press the button:", "Мога да го направя. Натисни бутона:");
             return Finish(say, files, notes, toolCalls, reply.Provider) with { Options = offers };
         }
 
@@ -1318,8 +1363,9 @@ public sealed partial class AssistantService
     public async Task<AssistantReply> LookUpAsync(string question, CancellationToken ct)
     {
         if (cloud is not { IsConfigured: true })
-            return new AssistantReply("Cloud chat isn't connected. Settings > Privacy and cloud can connect it.", [], 0, "local");
+            return new AssistantReply(NotConnected, [], 0, "local");
         CurrentUserText = question;
+        AnswerLike(question);
         nothingFound = false;
         screenQuestion = null;
         localAsked = false;
@@ -1337,8 +1383,7 @@ public sealed partial class AssistantService
             throw;
         }
         history.RemoveRange(mark, history.Count - mark);
-        return new AssistantReply("Cloud chat isn't answering right now (its free limit may be used up for the moment). " +
-                                  "Try again in a minute.", [], 0, "local, cloud unavailable") { Route = "no_answer" };
+        return new AssistantReply(CloudQuiet, [], 0, "local, cloud unavailable") { Route = "no_answer" };
     }
 
     /// <summary>
@@ -1348,15 +1393,17 @@ public sealed partial class AssistantService
     public async Task<AssistantReply> SearchWebAsync(string question, CancellationToken ct)
     {
         if (cloud is not { IsConfigured: true })
-            return new AssistantReply("Cloud chat isn't connected. Settings > Privacy and cloud can connect it.", [], 0, "local");
+            return new AssistantReply(NotConnected, [], 0, "local");
         CurrentUserText = question;
+        AnswerLike(question);
         string request = $"Search the web for this and answer only from what you find, naming what isn't clear: {question}";
         List<ChatMessage> messages = BuildCloudMessages();
         messages.Add(ChatMessage.ForUser(request));
         CloudReply? answer = await cloud.AskAsync(messages, new CloudRequest(700, 0.4, "low", Search: true), ct);
         if (answer is null || answer.Sources.Count == 0 && answer.Text.Length == 0)
-            return new AssistantReply("The web search didn't come back with an answer (the free limit may be used up for the moment). " +
-                                      "Try again in a minute.", [], 0, "local, cloud unavailable");
+            return new AssistantReply(T("The web search didn't come back with an answer (the free limit may be used up for the moment). " +
+                                        "Try again in a minute.",
+                                        "Търсенето в интернет не върна отговор (може безплатният лимит да е свършил). Опитай пак след минута."), [], 0, "local, cloud unavailable");
         history.Add(ChatMessage.ForUser(request));
         // A turn of its own: nothing of the last turn's (its route, files or screen question) goes into the notes for it.
         route = "cloud";

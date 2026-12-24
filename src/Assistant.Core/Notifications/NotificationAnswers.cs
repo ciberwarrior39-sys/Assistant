@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using static Assistant.Core.ReplyLanguage;
 
 namespace Assistant.Core.Notifications;
 
@@ -48,14 +49,17 @@ public static partial class NotificationAnswers
     /// <summary>The reply: the newest notifications (from one app, or all), each on a line, or why there are none.</summary>
     public static string Answer(IReadOnlyList<Notice> notices, string app, string? problem, DateTime now)
     {
-        if (problem is not null) return $"I can't read your notifications: {problem}";
+        if (problem is not null) return T($"I can't read your notifications: {problem}", $"Не мога да прочета известията ти: {problem}");
         List<Notice> shown = notices.Where(notice => app.Length == 0 || notice.App.Contains(app, StringComparison.OrdinalIgnoreCase))
                                     .OrderByDescending(notice => notice.When).ToList();
-        if (shown.Count == 0) return app.Length == 0 ? "No notifications right now." : $"No notifications from {app} right now.";
+        if (shown.Count == 0) return app.Length == 0 ? T("No notifications right now.", "В момента нямаш известия.")
+                                                      : T($"No notifications from {app} right now.", $"В момента нямаш известия от {app}.");
 
         var lines = new List<string>
         {
-            shown.Count == 1 ? "1 notification:" : shown.Count > MaxShown ? $"{shown.Count} notifications, the newest {MaxShown}:" : $"{shown.Count} notifications:",
+            shown.Count == 1 ? T("1 notification:", "1 известие:")
+            : shown.Count > MaxShown ? T($"{shown.Count} notifications, the newest {MaxShown}:", $"{shown.Count} известия, ето най-новите {MaxShown}:")
+            : T($"{shown.Count} notifications:", $"{shown.Count} известия:"),
         };
         lines.AddRange(shown.Take(MaxShown).Select(notice => "• " + Line(notice, now)));
         return string.Join("\n", lines);
@@ -99,7 +103,8 @@ public static partial class NotificationAnswers
     /// <summary>One notification on a line, for the list: "Discord, 17:42 – Ivan: hey, you on?".</summary>
     public static string Line(Notice notice, DateTime now)
     {
-        string when = notice.When.Date == now.Date ? notice.When.ToString("HH:mm") : notice.When.ToString("d MMM HH:mm");
+        string when = notice.When.Date == now.Date ? notice.When.ToString("HH:mm")
+                    : T(notice.When.ToString("d MMM HH:mm"), $"{DayMonth(notice.When)}, {notice.When:HH:mm}");
         string text = string.Join(": ", new[] { notice.Title, notice.Text }.Where(part => part.Length > 0));
         if (text.Length > MaxText) text = text[..(MaxText - 1)].TrimEnd() + "…";
         return $"{notice.App}, {when} – {text}";

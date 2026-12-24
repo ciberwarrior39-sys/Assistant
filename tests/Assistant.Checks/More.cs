@@ -30,6 +30,14 @@ static partial class More
         Downloads(Check, Path.Combine(root, "downloads"), cases);
         Safety(Check, Path.Combine(root, "safety"), cases);
         Data(Check, Path.Combine(root, "data"), cases);
+        Trouble(Check, Path.Combine(root, "trouble"), cases);
+        Crashes(Check, Path.Combine(root, "crashes"), cases);
+        Devices(Check, Path.Combine(root, "devices"), cases);
+        FilesAndUpdates(Check, Path.Combine(root, "files-updates"), cases);
+        Codes(Check, Path.Combine(root, "codes"), cases);
+        BgOrganizer(Check, Path.Combine(root, "bg-organizer"), cases);
+        BgAnswers(Check, Path.Combine(root, "bg-answers"), cases);
+        BgFiles(Check, Path.Combine(root, "bg-files"), cases);
         return (passed, failed);
     }
 
@@ -40,4 +48,12 @@ static partial class More
     static partial void Downloads(CheckFn check, string root, string cases);
     static partial void Safety(CheckFn check, string root, string cases);
     static partial void Data(CheckFn check, string root, string cases);
+    static partial void Trouble(CheckFn check, string root, string cases);
+    static partial void Crashes(CheckFn check, string root, string cases);
+    static partial void Devices(CheckFn check, string root, string cases);
+    static partial void FilesAndUpdates(CheckFn check, string root, string cases);
+    static partial void Codes(CheckFn check, string root, string cases);
+    static partial void BgOrganizer(CheckFn check, string root, string cases);
+    static partial void BgAnswers(CheckFn check, string root, string cases);
+    static partial void BgFiles(CheckFn check, string root, string cases);
 }

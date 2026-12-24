@@ -77,7 +77,7 @@ public sealed partial class ConversationLog(string folder)
         bool bulgarian = text.Any(c => c is >= 'а' and <= 'я');
         if (notes.Count == 0)
             return bulgarian
-                ? "Нямам записано нищо от последните 7 дни. Записвам по ред-два след всеки разговор, когато затворите чата."
+                ? "Нямам записано нищо от последните 7 дни. След всеки разговор, щом затвориш чата, си записвам по ред-два."
                 : "I don't have anything from the last 7 days yet. I keep a line or two about each chat after you close the bubble.";
 
         DateTime? day = text.Contains("yesterday") || text.Contains("вчера") ? now.Date.AddDays(-1)

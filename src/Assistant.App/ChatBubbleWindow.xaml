@@ -160,6 +160,9 @@
                     <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Content="&#xE711;" ToolTip="Close (Esc)" Click="OnClose"/>
                     <Button x:Name="MoreButton" DockPanel.Dock="Right" Style="{StaticResource IconButton}" Content="&#xE712;" ToolTip="More"
                             Margin="0,0,2,0" Click="OnMore"/>
+                    <!-- A wrench: always there, for when something doesn't work and nobody knows what to type -->
+                    <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Content="&#xE90F;" ToolTip="{x:Static local:TroubleLabel.Text}"
+                            AutomationProperties.Name="{x:Static local:TroubleLabel.Text}" Margin="0,0,2,0" Click="OnTrouble"/>
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                         <TextBlock Text="Assistant" FontWeight="SemiBold" FontSize="{DynamicResource TitleSize}" VerticalAlignment="Center"/>
                         <Ellipse x:Name="StatusDot" Width="8" Height="8" Margin="8,1,0,0" VerticalAlignment="Center"

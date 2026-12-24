@@ -51,7 +51,7 @@ cloud>offer [Lock] | I'm stepping away, don't let anyone use my pc
 cloud>offer [Recycle] | get rid of the stuff in my trash
 cloud>offer [Copy] or action [CopyRequest] | put a copy of my homework on the usb stick
 cloud>offer [Back up] or action [Backup] | I'm scared of losing my photos, can you save them somewhere safe
-cloud>offer [Printers] | my printer isn't printing
+action [Printer] | my printer isn't printing
 cloud>offer [slow] or action [Speed] | everything is lagging today
 cloud>offer [internet] or action [Internet] | youtube won't load
 cloud>offer [Search] or action [WebSearch] | look up the best pizza place near me

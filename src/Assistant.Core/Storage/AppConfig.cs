@@ -113,6 +113,11 @@ public sealed class AppConfig
     // stuckSwitches: window switches within 3 minutes before sitting still in one window.
     public bool HandRaiseEnabled { get; set; } = true;
 
+    // A note when an app has been stuck for a while (with "I'll wait" and "Close it now"), and one after the PC stopped
+    // unexpectedly. LastStopNoted: the start of Windows that note was last about, so it's said once.
+    public bool NoticeTrouble { get; set; } = true;
+    public string LastStopNoted { get; set; } = "";
+
     // Moving, renaming and making files from the chat: false (manual) shows a card to confirm each one first; true
     // (automatic) does it right away. Either way there's an Undo button, for 7 days.
     public bool FileChangesWithoutAsking { get; set; }

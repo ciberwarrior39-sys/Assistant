@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Assistant.Core.Diagnostics;
+using static Assistant.Core.ReplyLanguage;
 
 namespace Assistant.Core.Backup;
 
@@ -14,18 +15,30 @@ public sealed record BackupOutcome
     public long Bytes { get; init; }            // copied this time
     public IReadOnlyList<string> MissingFolders { get; init; } = [];
     public string? Problem { get; init; }       // stopped before finishing (no room, destination gone…)
+    public string? ProblemInBulgarian { get; init; } // the same, kept beside it: the summary is saved in both
     public bool Cancelled { get; init; }
     public TimeSpan Took { get; init; }
 
     public bool Finished => Problem is null && !Cancelled;
 
     /// <summary>"12 new or changed files (340 MB), 2 removed" in plain words.</summary>
-    public string Summary()
+    public string Summary(bool? inBulgarian = null)
     {
-        if (Problem is not null) return Problem;
+        bool bg = inBulgarian ?? Bulgarian;
+        if (Problem is not null) return bg ? ProblemInBulgarian ?? Problem : Problem;
         var parts = new List<string>();
         int changed = Added + Updated;
-        parts.Add(changed == 0 ? "nothing new or changed" : $"{changed:N0} new or changed file{(changed == 1 ? "" : "s")} ({BackupEngine.Size(Bytes)})");
+        if (bg)
+        {
+            parts.Add(changed == 0 ? "нищо ново или променено" : $"{changed:N0} {(changed == 1 ? "нов или променен файл" : "нови или променени файла")} ({BackupEngine.Size(Bytes, true)})");
+            if (Removed > 0) parts.Add($"{Removed:N0} {(Removed == 1 ? "изтрит от компютъра (пази се" : "изтрити от компютъра (пазят се")} 30 дни в Older versions)");
+            if (Skipped > 0) parts.Add($"{Skipped:N0} {(Skipped == 1 ? "зает" : "заети")}, ще опитам пак следващия път");
+            if (CloudOnly > 0) parts.Add($"{CloudOnly:N0} само в облака на OneDrive, не {(CloudOnly == 1 ? "го" : "ги")} свалих");
+            if (MissingFolders.Count > 0) parts.Add($"не намерих {string.Join(", ", MissingFolders)}");
+            string all = string.Join("; ", parts);
+            return (Cancelled ? "Спряно по средата: " : "") + char.ToUpperInvariant(all[0]) + all[1..] + ".";
+        }
+        parts.Add(changed == 0 ? "nothing new or changed" : $"{changed:N0} new or changed file{(changed == 1 ? "" : "s")} ({BackupEngine.Size(Bytes, false)})");
         if (Removed > 0) parts.Add($"{Removed:N0} deleted on the PC (kept 30 days in Older versions)");
         if (Skipped > 0) parts.Add($"{Skipped:N0} in use, tried again next time");
         if (CloudOnly > 0) parts.Add($"{CloudOnly:N0} only in OneDrive's cloud, left there");
@@ -129,7 +142,7 @@ public static class BackupEngine
             {
                 if (!drive.IsReady || drive.RootDirectory.FullName.Equals(system, StringComparison.OrdinalIgnoreCase)) continue;
                 if (drive.DriveType is not (DriveType.Removable or DriveType.Fixed or DriveType.Network)) continue;
-                string name = drive.VolumeLabel.Length > 0 ? drive.VolumeLabel : drive.DriveType == DriveType.Removable ? "USB drive" : "Drive";
+                string name = drive.VolumeLabel.Length > 0 ? drive.VolumeLabel : drive.DriveType == DriveType.Removable ? T("USB drive", "USB диск") : T("Drive", "Диск");
                 drives.Add(new BackupDrive(drive.RootDirectory.FullName, name, drive.AvailableFreeSpace, drive.DriveType == DriveType.Removable));
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -151,7 +164,8 @@ public static class BackupEngine
             return null;
         string? target = Path.GetPathRoot(destination);
         return folders.Any(folder => string.Equals(Path.GetPathRoot(folder), target, StringComparison.OrdinalIgnoreCase))
-            ? "The backup is on the same drive as files it backs up, so if that drive fails, both are lost. A USB or external drive is safer."
+            ? T("The backup is on the same drive as files it backs up, so if that drive fails, both are lost. A USB or external drive is safer.",
+                "Копието е на същия диск като файловете, които пази: ако дискът се повреди, губиш и двете. USB или външен диск е по-сигурно.")
             : null;
     }
 
@@ -301,7 +315,7 @@ public static class BackupEngine
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            return new BackupOutcome { Problem = $"Couldn't write to {destination}: {ex.Message}", Took = DateTime.UtcNow - started };
+            return new BackupOutcome { Problem = $"Couldn't write to {destination}: {ex.Message}", ProblemInBulgarian = $"Не успях да запиша в {destination}.", Took = DateTime.UtcNow - started };
         }
 
         // First work out what to copy, so a full drive is found before anything is half done.
@@ -339,8 +353,10 @@ public static class BackupEngine
         {
             return new BackupOutcome
             {
-                Problem = $"Not enough room: this backup needs {Size(needed)}, and {destination} has {Size(Math.Max(0, free))} free. " +
+                Problem = $"Not enough room: this backup needs {Size(needed, false)}, and {destination} has {Size(Math.Max(0, free), false)} free. " +
                           "Free some space there, or pick a bigger drive.",
+                ProblemInBulgarian = $"Няма достатъчно място: трябват {Size(needed, true)}, а в {destination} са свободни {Size(Math.Max(0, free), true)}. " +
+                                     "Освободи място там или избери по-голям диск.",
                 MissingFolders = missing,
                 Took = DateTime.UtcNow - started,
             };
@@ -373,7 +389,8 @@ public static class BackupEngine
                 skipped++;
                 TryDelete(target + ".partial");
                 if (!Directory.Exists(destination))
-                    return Outcome(problem: "The backup drive went away part-way. The files copied so far are safe; the rest go next time.");
+                    return Outcome(problem: "The backup drive went away part-way. The files copied so far are safe; the rest go next time.",
+                                   inBulgarian: "Дискът за копието изчезна по средата. Копираното дотук е на сигурно; останалото ще отиде следващия път.");
             }
         }
 
@@ -411,7 +428,7 @@ public static class BackupEngine
         BackupOutcome result = Outcome(problem: null);
         try
         {
-            File.WriteAllText(Path.Combine(pc, "last-backup.txt"), $"{now:yyyy-MM-dd HH:mm}: {result.Summary()}");
+            File.WriteAllText(Path.Combine(pc, "last-backup.txt"), $"{now:yyyy-MM-dd HH:mm}: {result.Summary(false)}");
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -419,10 +436,10 @@ public static class BackupEngine
         }
         return result;
 
-        BackupOutcome Outcome(string? problem) => new()
+        BackupOutcome Outcome(string? problem, string? inBulgarian = null) => new()
         {
             Added = added, Updated = updated, Removed = removed, Skipped = skipped, CloudOnly = cloudOnly, Bytes = bytes,
-            MissingFolders = missing, Problem = problem, Cancelled = cancelled, Took = DateTime.UtcNow - started,
+            MissingFolders = missing, Problem = problem, ProblemInBulgarian = inBulgarian, Cancelled = cancelled, Took = DateTime.UtcNow - started,
         };
     }
 
@@ -559,8 +576,12 @@ public static class BackupEngine
         }
     }
 
-    public static string Size(long bytes) =>
-        bytes >= 1L << 30 ? $"{bytes / (double)(1L << 30):0.0} GB" : bytes >= 1L << 20 ? $"{bytes / (double)(1L << 20):0} MB" : $"{Math.Max(0, bytes) / 1024.0:0} KB";
+    public static string Size(long bytes, bool? inBulgarian = null)
+    {
+        bool bg = inBulgarian ?? Bulgarian;
+        return bytes >= 1L << 30 ? $"{bytes / (double)(1L << 30):0.0} {(bg ? "ГБ" : "GB")}"
+             : bytes >= 1L << 20 ? $"{bytes / (double)(1L << 20):0} {(bg ? "МБ" : "MB")}" : $"{Math.Max(0, bytes) / 1024.0:0} {(bg ? "КБ" : "KB")}";
+    }
 }
 
 /// <summary>
@@ -573,6 +594,7 @@ public sealed class BackupState
 
     public DateTime? LastBackupUtc { get; set; }
     public string LastSummary { get; set; } = "";
+    public string LastSummaryInBulgarian { get; set; } = ""; // empty in a state saved before this
     public string LastNudge { get; set; } = "";   // the day the "no backup for a while" note last showed (yyyy-MM-dd)
     public bool Offered { get; set; }             // the one-time "your files aren't backed up" note was shown
     public DateTime? SetUpUtc { get; set; }       // when a destination was first chosen (the 7-day reminder counts from it)

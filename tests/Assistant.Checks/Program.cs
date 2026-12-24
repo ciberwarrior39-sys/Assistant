@@ -1275,6 +1275,13 @@ static class Program
             Check("at most three buttons, no repeats, bad calls left out",
                   offered.Count == ActionCatalog.MaxOffers && offered[0].Label == "Lock the PC" && offered[1].Intent is SpeedTest,
                   string.Join(", ", offered.Select(option => option.Label)));
+            var bulgarianOffers = ActionCatalog.Offers([Call("check_pc", """{"about":"sound"}"""), Call("volume", """{"change":"up"}"""), Call("check_pc", """{"about":"app_crash"}""")], bulgarian: true);
+            Check("asked in Bulgarian: the buttons and what they answer are Bulgarian",
+                  bulgarianOffers is [{ Label: "Провери звука", Intent: Assistant.Core.Trouble.DeviceCheckUp { Bulgarian: true } }, { Intent: VolumeChange { Bulgarian: true } },
+                                      { Intent: Assistant.Core.Trouble.CrashHistoryCheck { Bulgarian: true } }] && bulgarianOffers.All(option => option.Label.Any(letter => letter is >= 'а' and <= 'я')),
+                  string.Join(", ", bulgarianOffers));
+            Check("typed Bulgarian commands answer in Bulgarian too", ActionParser.Parse("намали звука") is VolumeChange { Bulgarian: true } && ActionParser.Parse("volume down") is VolumeChange { Bulgarian: false }
+                  && ActionParser.Parse("рестартирай компютъра") is PowerOff { Bulgarian: true, Confirmed: false });
             int size = ActionCatalog.Definitions.Sum(definition => definition.Name.Length + definition.Description.Length + definition.Parameters.ToJsonString().Length);
             Check("the list of actions stays small (under 6,000 characters)", size < 6000, $"{size} characters");
 
@@ -1670,6 +1677,11 @@ sealed class FakeActions : IActionRunner
     public Task<ActionReply?> RunAsync(ActionIntent intent, CancellationToken ct)
     {
         if (intent is OpenTarget target && !Known.Any(name => target.Name.Contains(name, StringComparison.OrdinalIgnoreCase)))
+            return Task.FromResult<ActionReply?>(null);
+        // "The ship is stuck": no such app, so it's passed on too.
+        if (intent is Assistant.Core.Trouble.StuckAppCheck { Name.Length: > 0 } stuck && !Known.Contains(stuck.Name, StringComparer.OrdinalIgnoreCase)
+            || intent is Assistant.Core.Trouble.CrashHistoryCheck { App.Length: > 0 } crash && !Known.Contains(crash.App, StringComparer.OrdinalIgnoreCase)
+            || intent is Assistant.Core.Trouble.FileInUseCheck { What: "it" or "this" or "that", Source: null })
             return Task.FromResult<ActionReply?>(null);
         Ran++;
         Last = intent;

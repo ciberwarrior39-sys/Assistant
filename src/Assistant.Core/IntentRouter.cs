@@ -105,9 +105,9 @@ public static partial class IntentRouter
     // ---- Activity -----------------------------------------------------------------------------------------
 
     static string Period(string text) =>
-        Regex.IsMatch(text, @"\b(last|past) hour\b|\bthis hour\b") ? "last_hour"
-        : text.Contains("yesterday") ? "yesterday"
-        : Regex.IsMatch(text, @"\b(this|last|past) week\b|\blast 7 days\b") ? "past_week"
+        Regex.IsMatch(text, @"\b(last|past) hour\b|\bthis hour\b|последния час") ? "last_hour"
+        : text.Contains("yesterday") || text.Contains("вчера") ? "yesterday"
+        : Regex.IsMatch(text, @"\b(this|last|past) week\b|\blast 7 days\b|седмица") ? "past_week"
         : "today";
 
     // ---- Helpers ------------------------------------------------------------------------------------------
@@ -141,7 +141,7 @@ public static partial class IntentRouter
     [GeneratedRegex(@"\b(look at (this|my screen|the screen|that)|what'?s on my screen|what am i looking at|what does this (error|message|say|mean)|read (this|my screen)|can you see (this|my screen)|explain this (error|message))\b")]
     private static partial Regex LookAtScreen();
 
-    [GeneratedRegex(@"\bwhat (was|have|did) i (been )?(working on|doing|do|done|work on)\b|\bhow (long|much time) (did|have) i (spend|spent|been)\b|\btime (did i spend|i spent|spent) (in|on)\b|\bmy (screen time|activity)\b|\bwhich apps did i\b")]
+    [GeneratedRegex(@"\bwhat (was|have|did) i (been )?(working on|doing|do|done|work on)\b|\bhow (long|much time) (did|have) i (spend|spent|been)\b|\btime (did i spend|i spent|spent) (in|on)\b|\bmy (screen time|activity)\b|\bwhich apps did i\b|^(какво|върху какво|по какво) (съм )?(правих|правил[а]?|работих|работил[а]?)( (на компютъра|днес|вчера|тази седмица|последния час))*$|^колко (време|часа) (прекарах|бях|съм бил[а]?) (в|на|пред) ")]
     private static partial Regex Activity();
 
     [GeneratedRegex(@"[\p{L}\p{N}][\p{L}\p{N}._-]*")]

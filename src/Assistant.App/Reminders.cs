@@ -3,6 +3,7 @@ using System.Windows.Threading;
 using Assistant.Core;
 using Assistant.Core.Diagnostics;
 using Assistant.Core.Organizer;
+using static Assistant.Core.ReplyLanguage;
 
 namespace Assistant.App;
 
@@ -49,14 +50,29 @@ public sealed class Reminders : IReminders
     public string? TakeMissed()
     {
         if (missed.Count == 0) return null;
-        string list = string.Join("; ", missed.Select(entry =>
+        // Said at start, outside any turn: the language comes from what the user wrote, else from Windows.
+        bool before = ReplyLanguage.Bulgarian;
+        ReplyLanguage.Bulgarian = missed.Any(entry => entry.Text.Length > 0)
+            ? missed.Any(entry => IsBulgarian(entry.Text))
+            : TroubleLabel.Bulgarian;
+        try
         {
-            DateTime due = store.ToLocal(entry.Due);
-            return $"{(entry.Text.Length > 0 ? entry.Text : entry.Timer ? "a timer" : "a reminder")} " +
-                   $"(due {due.ToString(due.Date == DateTime.Today ? "HH:mm" : "ddd d MMM HH:mm", CultureInfo.InvariantCulture)})";
-        }));
-        missed.Clear();
-        return $"While I was off, you missed: {list}.";
+            string list = string.Join("; ", missed.Select(entry =>
+            {
+                DateTime due = store.ToLocal(entry.Due);
+                string time = due.ToString("HH:mm", CultureInfo.InvariantCulture);
+                string when = due.Date == DateTime.Today
+                    ? T($"due {time}", $"за {time}")
+                    : T($"due {due.ToString("ddd d MMM HH:mm", CultureInfo.InvariantCulture)}", $"за {DayMonth(due)}, {time}");
+                return $"{(entry.Text.Length > 0 ? entry.Text : entry.Timer ? T("a timer", "таймер") : T("a reminder", "напомняне"))} ({when})";
+            }));
+            missed.Clear();
+            return T($"While I was off, you missed: {list}.", $"Докато ме нямаше, пропусна: {list}.");
+        }
+        finally
+        {
+            ReplyLanguage.Bulgarian = before;
+        }
     }
 
     public bool Start(TimeSpan after, string label) => Add(new ReminderEntry(DateTime.UtcNow + after, label, Timer: true));
@@ -83,10 +99,17 @@ public sealed class Reminders : IReminders
 
     public IReadOnlyList<string> Cancel(string words) => store.Remove(words).Select(entry => entry.Text).ToList();
 
-    static string Message(ReminderEntry entry) =>
-        entry.Timer
-            ? entry.Text.Length > 0 ? $"Time's up: {entry.Text}." : "Time's up!"
-            : entry.Text.Length > 0 ? $"Reminder: {entry.Text}." : "Reminder!";
+    static string Message(ReminderEntry entry)
+    {
+        bool bulgarian = entry.Text.Length > 0 ? IsBulgarian(entry.Text) : TroubleLabel.Bulgarian;
+        if (entry.Timer)
+            return entry.Text.Length > 0
+                ? bulgarian ? $"Времето изтече: {entry.Text}." : $"Time's up: {entry.Text}."
+                : bulgarian ? "Времето изтече!" : "Time's up!";
+        return entry.Text.Length > 0
+            ? bulgarian ? $"Напомняне: {entry.Text}." : $"Reminder: {entry.Text}."
+            : bulgarian ? "Напомняне!" : "Reminder!";
+    }
 
     static TimeSpan Max(TimeSpan a, TimeSpan b) => a > b ? a : b;
 }

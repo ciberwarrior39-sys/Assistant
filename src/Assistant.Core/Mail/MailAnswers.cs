@@ -7,6 +7,7 @@ using MailKit;
 using MailKit.Net.Imap;
 using MailKit.Search;
 using MailKit.Security;
+using static Assistant.Core.ReplyLanguage;
 
 namespace Assistant.Core.Mail;
 
@@ -175,8 +176,10 @@ public static partial class MailAnswers
     public static async Task<string> AnswerAsync(MailAsk ask, IMailbox mailbox, DateTime now, CancellationToken ct)
     {
         if (!mailbox.Connected)
-            return "No mailbox is connected yet. In Settings > Calendar and mail, add one with your address and an app password " +
-                   "(for Gmail: Google Account > Security > 2-Step Verification > App passwords).";
+            return T("No mailbox is connected yet. In Settings > Calendar and mail, add one with your address and an app password " +
+                     "(for Gmail: Google Account > Security > 2-Step Verification > App passwords).",
+                     "Още няма свързана пощенска кутия. В Settings > Calendar and mail добави такава с адреса си и парола за приложения " +
+                     "(за Gmail: Google Account > Security > 2-Step Verification > App passwords).");
         string account = AccountFor(ask.Account, mailbox.Accounts);
         bool several = account.Length == 0 && mailbox.Accounts.Count > 1;
 
@@ -189,24 +192,28 @@ public static partial class MailAnswers
         string trouble = Trouble(found.Problems);
         if (found.Problems.Count >= asked) return trouble; // none could be read
 
-        string where = account.Length > 0 ? $" in {account}" : "";
+        // „във“ before в and ф.
+        string where = account.Length == 0 ? "" : T(" in ", "вф".Contains(char.ToLowerInvariant(account[0])) ? " във " : " в ") + account;
         if (ask.Latest)
         {
             string newestAnswer;
             if (found.Lines.Count == 0)
             {
-                newestAnswer = ask.From.Length > 0 ? $"I couldn't find any email from {ask.From}{where}." : $"Your inbox{where} is empty.";
+                newestAnswer = ask.From.Length > 0 ? T($"I couldn't find any email from {ask.From}{where}.", $"Не намерих имейл от {ask.From}{where}.")
+                                                   : T($"Your inbox{where} is empty.", $"Пощата ти{where} е празна.");
             }
             else
             {
                 MailLine newest = found.Lines[0];
-                string box = several && newest.Account.Length > 0 ? $" (in {newest.Account})" : "";
-                string subject = newest.Subject.Length > 0 ? newest.Subject : "(no subject)";
+                string box = several && newest.Account.Length > 0 ? $" ({T("in", "в")} {newest.Account})" : "";
+                string subject = newest.Subject.Length > 0 ? newest.Subject : NoSubject;
                 newestAnswer = ask.From.Length > 0
-                    ? $"The last email from {ask.From}{where} came {When(newest.When, now)}{box}: {subject}"
-                    : $"Your newest email{where} came {When(newest.When, now)}{box}, from {newest.From}: {subject}";
+                    ? T($"The last email from {ask.From}{where} came {When(newest.When, now)}{box}: {subject}",
+                        $"Последният имейл от {ask.From}{where} дойде {When(newest.When, now)}{box}: {subject}")
+                    : T($"Your newest email{where} came {When(newest.When, now)}{box}, from {newest.From}: {subject}",
+                        $"Най-новият ти имейл{where} дойде {When(newest.When, now)}{box}, от {newest.From}: {subject}");
                 var earlier = found.Lines.Skip(1).Take(3).ToList();
-                if (earlier.Count > 0) newestAnswer += List("\n\nBefore that:", new MailFound(earlier, earlier.Count), now,
+                if (earlier.Count > 0) newestAnswer += List(T("\n\nBefore that:", "\n\nПреди това:"), new MailFound(earlier, earlier.Count), now,
                                                              withSender: ask.From.Length == 0, withAccount: several);
             }
             return trouble.Length > 0 ? newestAnswer + "\n\n" + trouble : newestAnswer;
@@ -215,8 +222,9 @@ public static partial class MailAnswers
         if (ask.From.Length > 0)
         {
             answer = found.Total == 0
-                ? $"Nothing from {ask.From}{where} in the last {Days} days."
-                : List($"From {ask.From}{where} in the last {Days} days: {Count(found.Total, "email")}.", found, now,
+                ? T($"Nothing from {ask.From}{where} in the last {Days} days.", $"Нищо от {ask.From}{where} през последните {Days} дни.")
+                : List(T($"From {ask.From}{where} in the last {Days} days: {Count(found.Total, "email")}.",
+                         $"От {ask.From}{where} за последните {Days} дни: {found.Total} {(found.Total == 1 ? "имейл" : "имейла")}."), found, now,
                        withSender: found.Lines.Select(line => line.From).Distinct().Count() > 1, withAccount: several);
         }
         else
@@ -224,10 +232,11 @@ public static partial class MailAnswers
             string split = several && found.Total > 0
                 ? " (" + string.Join(", ", found.Lines.GroupBy(line => line.Account).Select(group => $"{group.Key} {group.Count()}")) + ")"
                 : "";
+            string unread = T(Count(found.Total, "unread email"), found.Total == 1 ? "1 непрочетен имейл" : $"{found.Total} непрочетени имейла");
             answer = found.Total == 0
-                ? $"No unread emails{where}."
-                : List($"{Count(found.Total, "unread email")}{where}.", found, now, withSender: true, withAccount: several);
-            if (found.Total > 0 && several && found.Total == found.Lines.Count) answer = answer.Replace($"{Count(found.Total, "unread email")}.", $"{Count(found.Total, "unread email")}{split}.");
+                ? T($"No unread emails{where}.", $"Нямаш непрочетени имейли{where}.")
+                : List($"{unread}{where}.", found, now, withSender: true, withAccount: several);
+            if (found.Total > 0 && several && found.Total == found.Lines.Count) answer = answer.Replace($"{unread}.", $"{unread}{split}.");
         }
         return trouble.Length > 0 ? answer + "\n\n" + trouble : answer;
     }
@@ -235,10 +244,11 @@ public static partial class MailAnswers
     // "today at 14:32", "yesterday at 09:10", "on Monday, 23 November at 18:05 (3 days ago)".
     static string When(DateTime at, DateTime now)
     {
-        if (at.Date == now.Date) return $"today at {at:HH:mm}";
-        if (at.Date == now.Date.AddDays(-1)) return $"yesterday at {at:HH:mm}";
+        if (at.Date == now.Date) return T($"today at {at:HH:mm}", $"днес в {at:HH:mm}");
+        if (at.Date == now.Date.AddDays(-1)) return T($"yesterday at {at:HH:mm}", $"вчера в {at:HH:mm}");
         int days = (now.Date - at.Date).Days;
-        return $"on {at:dddd, d MMMM}{(at.Year != now.Year ? $" {at.Year}" : "")} at {at:HH:mm} ({days} days ago)";
+        return T($"on {at:dddd, d MMMM}{(at.Year != now.Year ? $" {at.Year}" : "")} at {at:HH:mm} ({days} days ago)",
+                 $"{OnDay(at)}, {DayMonth(at)}{(at.Year != now.Year ? $" {at.Year} г." : "")}, в {at:HH:mm} (преди {days} {(days == 1 ? "ден" : "дни")})");
     }
 
     // What to say about the mailboxes that couldn't be read.
@@ -249,27 +259,34 @@ public static partial class MailAnswers
         var silent = problems.Where(problem => problem.Why != "sign-in").Select(problem => problem.Account).ToList();
         var text = new StringBuilder();
         if (refused.Count > 0)
-            text.Append($"The mail server refused the sign-in for {string.Join(" and ", refused)}. It needs an app password, not your normal one " +
-                        "(for Gmail: Google Account > Security > 2-Step Verification > App passwords). Check it in Settings > Calendar and mail.");
+            text.Append(T($"The mail server refused the sign-in for {string.Join(" and ", refused)}. It needs an app password, not your normal one " +
+                          "(for Gmail: Google Account > Security > 2-Step Verification > App passwords). Check it in Settings > Calendar and mail.",
+                          $"Пощенският сървър отказа входа за {string.Join(" и ", refused)}. Трябва парола за приложения, а не обикновената ти " +
+                          "(за Gmail: Google Account > Security > 2-Step Verification > App passwords). Провери я в Settings > Calendar and mail."));
         if (silent.Count > 0)
-            text.Append($"{(text.Length > 0 ? " " : "")}I couldn't reach {string.Join(" and ", silent)} just now. Check the internet connection " +
-                        "and the server name in Settings > Calendar and mail.");
+            text.Append((text.Length > 0 ? " " : "") +
+                        T($"I couldn't reach {string.Join(" and ", silent)} just now. Check the internet connection " +
+                          "and the server name in Settings > Calendar and mail.",
+                          $"Не успях да се свържа с {string.Join(" и ", silent)}. Провери интернет връзката " +
+                          "и името на сървъра в Settings > Calendar and mail."));
         return text.ToString();
     }
 
     static string List(string head, MailFound found, DateTime now, bool withSender, bool withAccount = false)
     {
         var text = new StringBuilder(head);
-        if (found.Total > found.Lines.Count) text.Append($" The newest {found.Lines.Count}:");
+        if (found.Total > found.Lines.Count) text.Append(T($" The newest {found.Lines.Count}:", found.Lines.Count == 1 ? " Най-новият:" : $" Най-новите {found.Lines.Count}:"));
         foreach (MailLine line in found.Lines)
         {
-            string when = line.When.Date == now.Date ? $"today {line.When:HH:mm}"
-                        : line.When.Date == now.Date.AddDays(-1) ? $"yesterday {line.When:HH:mm}"
-                        : $"{line.When:d MMM}";
-            text.Append($"\n- {(withAccount && line.Account.Length > 0 ? $"[{line.Account}] " : "")}{(withSender ? line.From + ": " : "")}{(line.Subject.Length > 0 ? line.Subject : "(no subject)")} ({when})");
+            string when = line.When.Date == now.Date ? T($"today {line.When:HH:mm}", $"днес {line.When:HH:mm}")
+                        : line.When.Date == now.Date.AddDays(-1) ? T($"yesterday {line.When:HH:mm}", $"вчера {line.When:HH:mm}")
+                        : T($"{line.When:d MMM}", DayMonth(line.When));
+            text.Append($"\n- {(withAccount && line.Account.Length > 0 ? $"[{line.Account}] " : "")}{(withSender ? line.From + ": " : "")}{(line.Subject.Length > 0 ? line.Subject : NoSubject)} ({when})");
         }
         return text.ToString();
     }
+
+    static string NoSubject => T("(no subject)", "(без тема)");
 
     static string Count(int number, string what) => number == 1 ? $"1 {what}" : $"{number} {what}s";
 
@@ -381,7 +398,7 @@ public sealed class ImapMailbox(Func<IReadOnlyList<MailAccountSettings>> setting
             foreach (IMessageSummary item in await inbox.FetchAsync(newest, MessageSummaryItems.Envelope | MessageSummaryItems.InternalDate, limit.Token))
             {
                 var sender = item.Envelope?.From?.Mailboxes.FirstOrDefault();
-                string from = sender is null ? "(unknown)" : string.IsNullOrWhiteSpace(sender.Name) ? sender.Address : sender.Name;
+                string from = sender is null ? T("(unknown)", "(неизвестен)") : string.IsNullOrWhiteSpace(sender.Name) ? sender.Address : sender.Name;
                 DateTime when = (item.InternalDate ?? item.Envelope?.Date ?? DateTimeOffset.Now).LocalDateTime;
                 lines.Add(new MailLine(from, (item.Envelope?.Subject ?? "").Trim(), when));
             }

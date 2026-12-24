@@ -1,6 +1,7 @@
 using System.Data.OleDb;
 using System.Globalization;
 using System.Text;
+using static Assistant.Core.ReplyLanguage;
 
 namespace Assistant.Core.Search;
 
@@ -41,7 +42,8 @@ public sealed class WindowsSearch : IFileSearch
             }
             checkedAt = DateTime.UtcNow;
         }
-        why = problem;
+        // Kept in English; worded for the turn that asks.
+        why = problem.Length == 0 ? "" : T(problem, "услугата Windows Search не е пусната");
         return available == true;
     }
 
@@ -69,7 +71,7 @@ public sealed class WindowsSearch : IFileSearch
         }
         catch (Exception ex) when (ex is OleDbException or InvalidOperationException)
         {
-            return FileSearchResult.Unavailable("Windows Search didn't answer");
+            return FileSearchResult.Unavailable(T("Windows Search didn't answer", "Windows Search не отговори"));
         }
 
         if (query.Keywords.Count > 0 && candidates.Any(hit => EverythingSearch.HasWholeWordMatch(hit, query.Keywords)))

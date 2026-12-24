@@ -12,10 +12,12 @@ using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using Assistant.Core;
+using Assistant.Core.Actions;
 using Assistant.Core.Diagnostics;
 using Assistant.Core.Llm;
 using Assistant.Core.Memory;
 using Assistant.Core.Storage;
+using Assistant.Core.Trouble;
 
 namespace Assistant.App;
 
@@ -211,6 +213,15 @@ public partial class ChatBubbleWindow : Window
         Input.Focus();
     }
 
+    /// <summary>"Something's wrong": the choices, from the button in the header, the greeting or the tray menu.</summary>
+    public async void ShowTrouble()
+    {
+        if (busy) return;
+        await SendAsync(TroubleLabel.Request, "You");
+    }
+
+    void OnTrouble(object sender, RoutedEventArgs e) => ShowTrouble();
+
     // ---- The input ----------------------------------------------------------------------------------------------------
 
     async void OnInputKey(object sender, KeyEventArgs e)
@@ -271,8 +282,11 @@ public partial class ChatBubbleWindow : Window
         items.Add(new ChatItem
         {
             Who = "Assistant · weekly review",
-            Text = "Here's what I noticed this week. Keep what's right (edit it first if you like). " +
-                   $"Anything you don't keep within {ReviewSchedule.AnswerWithin.TotalDays} days is forgotten.",
+            Text = TroubleLabel.Bulgarian
+                ? "Ето какво забелязах тази седмица. Запази вярното (можеш първо да го поправиш). " +
+                  $"Каквото не запазиш до {ReviewSchedule.AnswerWithin.TotalDays} дни, ще го забравя."
+                : "Here's what I noticed this week. Keep what's right (edit it first if you like). " +
+                  $"Anything you don't keep within {ReviewSchedule.AnswerWithin.TotalDays} days is forgotten.",
         });
         foreach (ReviewCandidate candidate in candidates) items.Add(new ReviewItem(candidate));
         if (!IsVisible) mood.Set(Mood.Review);
@@ -314,11 +328,18 @@ public partial class ChatBubbleWindow : Window
         ScrollToBottom();
     }
 
+    /// <summary>Something the assistant noticed by itself, with buttons for what to do about it.</summary>
+    public void Say(ActionReply reply)
+    {
+        items.Add(new ChatItem { Who = "Assistant", Text = reply.Text, Choices = ChoiceButton.For(reply.Options) });
+        ScrollToBottom();
+    }
+
     /// <summary>The review went unanswered: close its cards. Nothing was saved.</summary>
     public void ExpireReview()
     {
         foreach (ReviewItem item in items.OfType<ReviewItem>().Where(item => item.IsOpen))
-            item.Close("Not reviewed, so forgotten.");
+            item.Close(TroubleLabel.Bulgarian ? "Не беше прегледано, затова го забравих." : "Not reviewed, so forgotten.");
         if (mood.Current == Mood.Review) mood.Set(Mood.Idle);
     }
 
@@ -331,13 +352,13 @@ public partial class ChatBubbleWindow : Window
         try
         {
             answerReview?.Invoke(item.Candidate, text);
-            item.Close("Kept in memory.");
+            item.Close(TroubleLabel.Bulgarian ? "Запомних го." : "Kept in memory.");
             mood.Set(Mood.Happy, TimeSpan.FromSeconds(2));
         }
         catch (IOException ex)
         {
             DiagnosticLog.Error("Could not save a reviewed fact", ex);
-            Ask($"Couldn't save it: {ex.Message}");
+            Ask(TroubleLabel.Bulgarian ? "Не успях да го запазя." : $"Couldn't save it: {ex.Message}");
         }
     }
 
@@ -345,7 +366,7 @@ public partial class ChatBubbleWindow : Window
     {
         if (sender is not FrameworkElement { Tag: ReviewItem item } || !item.IsOpen) return;
         answerReview?.Invoke(item.Candidate, null);
-        item.Close("Forgotten.");
+        item.Close(TroubleLabel.Bulgarian ? "Забравено." : "Forgotten.");
     }
 
     /// <summary>
@@ -394,6 +415,8 @@ public partial class ChatBubbleWindow : Window
         Input.Clear();
         lastSent = text;
 
+        lastBulgarian = ReplyLanguage.IsBulgarian(text);
+
         // "translate this", "summarise the selected text", "преведи това": about the marked text, not a chat question.
         if (TextHelpRequests.FromMessage(text) is { } request && TextHelpRequested is not null)
         {
@@ -401,7 +424,7 @@ public partial class ChatBubbleWindow : Window
             ScrollToBottom();
             // "is this a scam? <the message>": the text came with the request, so there's nothing to pick up.
             if (request.Pasted is { } pasted)
-                await OfferTextHelpAsync(() => Task.FromResult<(PickedText?, string)>((new PickedText(pasted, "pasted in the chat"), "")), request);
+                await OfferTextHelpAsync(() => Task.FromResult<(PickedText?, string)>((new PickedText(pasted, L("pasted in the chat", "поставен в чата")), "")), request);
             else
                 TextHelpRequested(request);
             return;
@@ -417,7 +440,7 @@ public partial class ChatBubbleWindow : Window
     {
         if (busy)
         {
-            showNote("busy, try again in a moment");
+            showNote(ReplyLanguage.IsBulgarian(command) ? "още работя по предишното, опитай след малко" : "busy, try again in a moment");
             return;
         }
         AssistantReply? reply = await SendAsync(command, $"You ({keys})");
@@ -437,9 +460,15 @@ public partial class ChatBubbleWindow : Window
 
     public bool IsBusy => busy;
 
+    // The language of the last message: what code adds on its own (notes, busy lines, card results) follows it.
+    bool lastBulgarian = TroubleLabel.Bulgarian;
+
+    string L(string english, string inBulgarian) => lastBulgarian ? inBulgarian : english;
+
     async Task<AssistantReply?> SendAsync(string text, string who)
     {
         mood.Touch();
+        lastBulgarian = ReplyLanguage.IsBulgarian(text);
         items.Add(new ChatItem { Who = who, Text = text });
         ScrollToBottom();
         SetBusy(true);
@@ -473,23 +502,25 @@ public partial class ChatBubbleWindow : Window
         catch (HttpRequestException ex)
         {
             DiagnosticLog.Error("Ollama unreachable", ex);
-            AddNote("I can't reach the local model (Ollama). If the assistant just started, give it a minute; otherwise restarting it usually fixes it.");
+            AddNote(L("I can't reach the local model (Ollama). If the assistant just started, give it a minute; otherwise restarting it usually fixes it.",
+                      "Не мога да се свържа с локалния модел (Ollama). Ако асистентът тъкмо се е стартирал, дай му минутка; иначе рестартирането обикновено помага."));
         }
         catch (LlmException ex)
         {
             DiagnosticLog.Error("Ollama returned an error", ex);
-            AddNote($"Ollama returned an error: {ex.Message}");
+            AddNote(L($"Ollama returned an error: {ex.Message}", "Ollama върна грешка. Опитай пак."));
         }
         catch (TaskCanceledException ex)
         {
             DiagnosticLog.Error("Ollama timed out", ex);
-            AddNote("Ollama took too long to answer. Try again in a moment.");
+            AddNote(L("Ollama took too long to answer. Try again in a moment.", "Ollama се забави твърде много. Опитай пак след малко."));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             // One of the assistant's own files (notes, to-dos, memory) is locked or can't be written.
             DiagnosticLog.Error("A file could not be read or written while answering", ex);
-            AddNote("I couldn't read or write one of my files just now (another program may have it open). Try again in a moment.");
+            AddNote(L("I couldn't read or write one of my files just now (another program may have it open). Try again in a moment.",
+                      "Не успях да прочета или запиша един от файловете си (може друга програма да го държи отворен). Опитай пак след малко."));
         }
         finally
         {
@@ -527,15 +558,16 @@ public partial class ChatBubbleWindow : Window
             return;
         }
 
-        SetBusy(true, "Reading the text on your screen…");
+        ReplyLanguage.Bulgarian = lastBulgarian;
+        SetBusy(true, L("Reading the text on your screen…", "Чета текста на екрана ти…"));
         mood.Set(Mood.Thinking);
         try
         {
             string? text = await assistant.ReadScreenTextAsync(CancellationToken.None);
             if (text is null)
-                AddNote("That screenshot is gone: I only keep it for 10 minutes. Ask me to look at the screen again.");
+                AddNote(L("That screenshot is gone: I only keep it for 10 minutes. Ask me to look at the screen again.", "Тази снимка на екрана вече я няма: пазя я само 10 минути. Помоли ме пак да погледна екрана."));
             else if (text.Length == 0)
-                AddNote("I couldn't read any text in that window.");
+                AddNote(L("I couldn't read any text in that window.", "Не успях да прочета никакъв текст в този прозорец."));
             else
             {
                 items.Add(new CloudConfirmItem(question, text));
@@ -545,7 +577,7 @@ public partial class ChatBubbleWindow : Window
         catch (Exception ex) when (ex is HttpRequestException or LlmException or TaskCanceledException)
         {
             DiagnosticLog.Error("Reading the screen text failed", ex);
-            AddNote("I couldn't read the text off the screenshot. Make sure Ollama is running, then try again.");
+            AddNote(L("I couldn't read the text off the screenshot. Make sure Ollama is running, then try again.", "Не успях да прочета текста от снимката. Провери дали Ollama работи и опитай пак."));
             button.Visibility = Visibility.Visible;
         }
         finally
@@ -563,8 +595,9 @@ public partial class ChatBubbleWindow : Window
         if (text.Length == 0) return; // an emptied text: Cancel is the way out
         if (question.Length == 0) question = "Solve this.";
 
-        item.Close("Sent to the cloud chat.");
-        SetBusy(true, "Asking the cloud chat…");
+        ReplyLanguage.Bulgarian = lastBulgarian;
+        item.Close(L("Sent to the cloud chat.", "Изпратено до облачния чат."));
+        SetBusy(true, L("Asking the cloud chat…", "Питам облачния чат…"));
         mood.Set(Mood.Thinking);
         var timer = Stopwatch.StartNew();
         try
@@ -580,6 +613,7 @@ public partial class ChatBubbleWindow : Window
             {
                 Who = from, Text = answer, CopyText = item.ForSelectedText && answered ? reply.Text : null,
                 Choices = ChoiceButton.For(reply.Options), // the guide's "Next step" and "I can't see it"
+                InBulgarian = lastBulgarian,
             });
             ShowReplyMood(reply);
             DiagnosticLog.Info($"{(item.ForSelectedText ? "Text" : "Screen")} follow-up in {timer.ElapsedMilliseconds} ms from {reply.Source}");
@@ -587,7 +621,7 @@ public partial class ChatBubbleWindow : Window
         catch (TaskCanceledException ex)
         {
             DiagnosticLog.Error("Cloud follow-up timed out", ex);
-            AddNote("The cloud chat took too long to answer. Try again in a moment.");
+            AddNote(L("The cloud chat took too long to answer. Try again in a moment.", "Облачният чат се забави твърде много. Опитай пак след малко."));
         }
         finally
         {
@@ -601,7 +635,7 @@ public partial class ChatBubbleWindow : Window
     void OnCancelCloud(object sender, RoutedEventArgs e)
     {
         if (sender is FrameworkElement { Tag: CloudConfirmItem item } && item.IsOpen)
-            item.Close("Not sent. Nothing left this computer.");
+            item.Close(L("Not sent. Nothing left this computer.", "Не е изпратено. Нищо не напусна този компютър."));
     }
 
     /// <summary>
@@ -613,7 +647,8 @@ public partial class ChatBubbleWindow : Window
     {
         if (busy) return;
         mood.Touch();
-        SetBusy(true, "Reading the marked text…");
+        ReplyLanguage.Bulgarian = lastBulgarian;
+        SetBusy(true, L("Reading the marked text…", "Чета маркирания текст…"));
         TextHelpItem? card = null;
         try
         {
@@ -624,7 +659,7 @@ public partial class ChatBubbleWindow : Window
                 return;
             }
             foreach (TextHelpItem older in items.OfType<TextHelpItem>().Where(open => open.IsOpen))
-                older.Close("Replaced by newer text.");
+                older.Close(L("Replaced by newer text.", "Заменено с по-нов текст."));
             card = new TextHelpItem(picked.Text, picked.Source);
             items.Add(card);
             mood.Set(Mood.Idle);
@@ -662,6 +697,7 @@ public partial class ChatBubbleWindow : Window
     /// <param name="showRequest">False when the user's own typed words are already in the chat.</param>
     async Task RunTextTaskAsync(TextHelpItem card, TextTask task, bool showRequest = true)
     {
+        ReplyLanguage.Bulgarian = lastBulgarian; // the card's buttons start no turn of their own
         if (task == TextTask.ScamCheck)
         {
             await CheckScamAsync(card, showRequest);
@@ -684,7 +720,8 @@ public partial class ChatBubbleWindow : Window
                     ForSelectedText = true,
                 });
             else
-                AddNote("Lite mode has no local model, and cloud chat isn't connected. Settings > Privacy and cloud can connect it.");
+                AddNote(L("Lite mode has no local model, and cloud chat isn't connected. Settings > Privacy and cloud can connect it.",
+                          "В режим Lite няма локален модел, а облачният чат не е свързан. Можеш да го свържеш от Settings > Privacy and cloud."));
             ScrollToBottom();
             return;
         }
@@ -692,7 +729,7 @@ public partial class ChatBubbleWindow : Window
         mood.Touch();
         if (showRequest) items.Add(new ChatItem { Who = "You", Text = question ?? TextHelp.Label(task) });
         card.Question = "";
-        SetBusy(true, "Working on the text…");
+        SetBusy(true, L("Working on the text…", "Работя по текста…"));
         mood.Set(Mood.Thinking);
         var timer = Stopwatch.StartNew();
         try
@@ -706,6 +743,7 @@ public partial class ChatBubbleWindow : Window
                 CopyText = reply.Text,
                 CloudQuestion = reply.CloudFollowUp,
                 CloudText = reply.CloudText,
+                InBulgarian = lastBulgarian,
             });
             ShowReplyMood(reply);
             // Timings only: never log the text.
@@ -714,17 +752,18 @@ public partial class ChatBubbleWindow : Window
         catch (HttpRequestException ex)
         {
             DiagnosticLog.Error("Ollama unreachable", ex);
-            AddNote("I can't reach the local model (Ollama). If the assistant just started, give it a minute; otherwise restarting it usually fixes it.");
+            AddNote(L("I can't reach the local model (Ollama). If the assistant just started, give it a minute; otherwise restarting it usually fixes it.",
+                      "Не мога да се свържа с локалния модел (Ollama). Ако асистентът тъкмо се е стартирал, дай му минутка; иначе рестартирането обикновено помага."));
         }
         catch (LlmException ex)
         {
             DiagnosticLog.Error("Ollama returned an error", ex);
-            AddNote($"Ollama returned an error: {ex.Message}");
+            AddNote(L($"Ollama returned an error: {ex.Message}", "Ollama върна грешка. Опитай пак."));
         }
         catch (TaskCanceledException ex)
         {
             DiagnosticLog.Error("Ollama timed out", ex);
-            AddNote("Ollama took too long to answer. Try again in a moment.");
+            AddNote(L("Ollama took too long to answer. Try again in a moment.", "Ollama се забави твърде много. Опитай пак след малко."));
         }
         finally
         {
@@ -747,7 +786,8 @@ public partial class ChatBubbleWindow : Window
         ScamReport report = ScamSigns.Check(card.Text.Length > 10_000 ? card.Text[..10_000] : card.Text);
         bool cloud = assistant.CloudAvailable, local = assistant.LocalModelEnabled;
         string found = report.Describe();
-        if (cloud) found += "\n\nCloud chat can look at the whole message for a verdict. Check below what would be sent first.";
+        if (cloud) found += L("\n\nCloud chat can look at the whole message for a verdict. Check below what would be sent first.",
+                             "\n\nОблачният чат може да прегледа цялото съобщение и да прецени. Първо виж по-долу какво ще се изпрати.");
         else if (!local) found += "\n\n" + ScamSigns.Advice;
         items.Add(new ChatItem { Who = "Assistant", Text = found });
         DiagnosticLog.Info($"Scam check: {report.Signs.Count} signs, {report.LinkHosts.Count} links"); // never the text
@@ -770,7 +810,7 @@ public partial class ChatBubbleWindow : Window
             return;
         }
 
-        SetBusy(true, "Weighing it up…");
+        SetBusy(true, L("Weighing it up…", "Преценявам…"));
         mood.Set(Mood.Thinking);
         try
         {
@@ -781,7 +821,7 @@ public partial class ChatBubbleWindow : Window
         catch (Exception ex) when (ex is HttpRequestException or LlmException or TaskCanceledException)
         {
             DiagnosticLog.Error("Scam check with the local model failed", ex);
-            AddNote("The local model didn't answer, so there's only what I found above. " + ScamSigns.Advice);
+            AddNote(L("The local model didn't answer, so there's only what I found above. ", "Локалният модел не отговори, затова имаш само това, което открих по-горе. ") + ScamSigns.Advice);
         }
         finally
         {
@@ -798,8 +838,17 @@ public partial class ChatBubbleWindow : Window
         choice.CloseGroup();
         if (choice.Intent is not { } intent)
         {
-            items.Add(new ChatItem { Who = "Assistant", Text = "OK, cancelled." });
+            items.Add(new ChatItem { Who = "Assistant", Text = TroubleRequests.IsBulgarian(choice.Label) ? "Добре, отказах се." : "OK, cancelled." });
             ScrollToBottom();
+            return;
+        }
+
+        if (intent is StartTyping typing) // the user finishes the sentence ("can't delete the file …")
+        {
+            Say(typing.Say);
+            Input.Text = typing.Text;
+            Input.CaretIndex = Input.Text.Length;
+            Input.Focus();
             return;
         }
 
@@ -849,7 +898,8 @@ public partial class ChatBubbleWindow : Window
         if (busy || sender is not Button { Tag: ChatItem { WebSearchQuestion: { } question } } button) return;
         button.Visibility = Visibility.Collapsed;
         mood.Touch();
-        SetBusy(true, "Searching the web… this takes a little while");
+        bool bg = ReplyLanguage.IsBulgarian(question);
+        SetBusy(true, bg ? "Търся в мрежата… отнема малко" : "Searching the web… this takes a little while");
         mood.Set(Mood.Thinking);
         try
         {
@@ -861,7 +911,7 @@ public partial class ChatBubbleWindow : Window
         catch (Exception ex) when (ex is HttpRequestException or LlmException or TaskCanceledException)
         {
             DiagnosticLog.Error("Web search failed", ex);
-            AddNote("The web search didn't work just now. Try again in a minute.");
+            AddNote(bg ? "Търсенето в мрежата не стана. Опитай пак след минутка." : "The web search didn't work just now. Try again in a minute.");
             button.Visibility = Visibility.Visible;
         }
         finally
@@ -878,7 +928,8 @@ public partial class ChatBubbleWindow : Window
         if (busy || sender is not Button { Tag: ChatItem { LookUpQuestion: { } question } } button) return;
         button.Visibility = Visibility.Collapsed;
         mood.Touch();
-        SetBusy(true, "Looking it up…");
+        bool bg = ReplyLanguage.IsBulgarian(question);
+        SetBusy(true, bg ? "Проверявам…" : "Looking it up…");
         mood.Set(Mood.Thinking);
         try
         {
@@ -894,7 +945,7 @@ public partial class ChatBubbleWindow : Window
         catch (Exception ex) when (ex is HttpRequestException or LlmException or TaskCanceledException)
         {
             DiagnosticLog.Error("Looking it up failed", ex);
-            AddNote("Looking it up didn't work just now. Try again in a minute.");
+            AddNote(bg ? "Проверката не стана. Опитай пак след минутка." : "Looking it up didn't work just now. Try again in a minute.");
             button.Visibility = Visibility.Visible;
         }
         finally
@@ -985,13 +1036,13 @@ public partial class ChatBubbleWindow : Window
 
         if (sender is not FrameworkElement { Tag: string path } || !File.Exists(path))
         {
-            Ask("That file no longer exists.");
+            Ask(L("That file no longer exists.", "Този файл вече не съществува."));
             return;
         }
 
         // Opening these runs code, so the user confirms first (safety rule in the spec).
         if (Assistant.Core.Understanding.FileFollowUps.Runs(path)
-            && Ask($"{Path.GetFileName(path)} is a program or script. Run it?",
+            && Ask(L($"{Path.GetFileName(path)} is a program or script. Run it?", $"{Path.GetFileName(path)} е програма или скрипт. Да го стартирам ли?"),
                           MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
         {
             return;
@@ -1004,7 +1055,7 @@ public partial class ChatBubbleWindow : Window
         }
         catch (Win32Exception ex)
         {
-            Ask($"Windows couldn't open it: {ex.Message}");
+            Ask(L($"Windows couldn't open it: {ex.Message}", "Windows не успя да го отвори."));
         }
     }
 

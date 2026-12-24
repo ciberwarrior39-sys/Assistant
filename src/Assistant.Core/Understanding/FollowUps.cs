@@ -186,7 +186,13 @@ public static partial class FollowUps
             foreach (Turn turn in recent)
                 context.Append($"User: {OneLine(turn.Asked)}\nAssistant ({turn.Route}): {OneLine(turn.Answer)}\n");
             // What the last answer showed, numbered as on screen, so "the one with Proba in it" can become "open number 1".
-            if (recent[^1].Files is { Count: > 0 and <= 10 } shown) context.Append(FileDescriber.DescribeList(shown, plainAsked: false)).Append('\n');
+            if (recent[^1].Files is { Count: > 0 and <= 10 } shown)
+            {
+                bool bulgarian = ReplyLanguage.Bulgarian;
+                ReplyLanguage.Bulgarian = false; // for the model: English, like its prompt
+                context.Append(FileDescriber.DescribeList(shown, plainAsked: false)).Append('\n');
+                ReplyLanguage.Bulgarian = bulgarian;
+            }
             context.Append('\n');
         }
         context.Append($"Latest message: {message.Trim()}");

@@ -201,10 +201,30 @@ public static partial class GuideMatch
             double down = (element.Y + element.Height / 2.0 - window.Y) / window.Height;
             string row = down < 0.34 ? "top" : down > 0.66 ? "bottom" : "middle";
             string column = across < 0.34 ? "left" : across > 0.66 ? "right" : "middle";
-            where = row == "middle" && column == "middle" ? ", in the middle" : row == "middle" ? $", on the {column}" : $", {row} {column}";
+            if (ReplyLanguage.Bulgarian)
+                where = row == "middle" && column == "middle" ? ", в средата"
+                    : ", " + string.Join(" ", new[] { row switch { "top" => "горе", "bottom" => "долу", _ => "" }, column switch { "left" => "вляво", "right" => "вдясно", _ => "в средата" } }.Where(part => part.Length > 0));
+            else where = row == "middle" && column == "middle" ? ", in the middle" : row == "middle" ? $", on the {column}" : $", {row} {column}";
         }
-        return $"\"{Shown(element.Name)}\" ({element.Kind}{where})";
+        return ReplyLanguage.Bulgarian ? $"„{Shown(element.Name)}“ ({KindBg(element.Kind)}{where})" : $"\"{Shown(element.Name)}\" ({element.Kind}{where})";
     }
+
+    static string KindBg(string kind) => kind switch
+    {
+        "button" or "split button" => "бутон",
+        "menu item" => "ред в меню",
+        "menu" => "меню",
+        "tab" => "раздел",
+        "link" => "връзка",
+        "checkbox" => "отметка",
+        "radio button" => "избор с точка",
+        "combo box" => "падащ списък",
+        "text field" => "поле за текст",
+        "list item" or "tree item" => "ред в списък",
+        "slider" => "плъзгач",
+        "spinner" => "поле за число",
+        _ => kind,
+    };
 
     /// <summary>A name short enough for a button or a list, without its shortcut.</summary>
     public static string Shown(string name)

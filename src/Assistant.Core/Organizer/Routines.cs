@@ -1,9 +1,11 @@
 using System.Globalization;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using Assistant.Core.Actions;
 using Assistant.Core.Diagnostics;
 using Assistant.Core.Storage;
+using static Assistant.Core.ReplyLanguage;
 
 namespace Assistant.Core.Organizer;
 
@@ -15,12 +17,20 @@ public sealed record Routine(int Hour, int Minute, List<DayOfWeek> Days, string 
 {
     public string TimeText => $"{Hour:00}:{Minute:00}";
 
+    // Not written to routines.json: it follows the language of the moment and is never read back.
+    [JsonIgnore]
     public string DaysText => Days.Count switch
     {
-        0 or 7 => "every day",
-        5 when !Days.Contains(DayOfWeek.Saturday) && !Days.Contains(DayOfWeek.Sunday) => "every weekday",
-        _ => "every " + string.Join(", ", Days.OrderBy(day => ((int)day + 6) % 7)),
+        0 or 7 => T("every day", "всеки ден"),
+        5 when !Days.Contains(DayOfWeek.Saturday) && !Days.Contains(DayOfWeek.Sunday) => T("every weekday", "всеки делничен ден"),
+        _ => T("every " + string.Join(", ", Ordered), string.Join(", ", Ordered.Select(Every))),
     };
+
+    IEnumerable<DayOfWeek> Ordered => Days.OrderBy(day => ((int)day + 6) % 7);
+
+    // Any date on that weekday gives its name; 4 January 2026 was a Sunday.
+    static string Every(DayOfWeek day) =>
+        (day is DayOfWeek.Wednesday or DayOfWeek.Saturday or DayOfWeek.Sunday ? "всяка " : "всеки ") + Day(new DateTime(2026, 1, 4).AddDays((int)day));
 }
 
 /// <summary>
@@ -135,7 +145,8 @@ public static partial class RoutineAnswers
     const string TimeBg = @"(?:в|във|от|към)\s+(?<h>\d{1,2})(?:[:.](?<m>\d{2}))?(?:\s*(?:часа|ч\.?))?";
     const string WeekdayEn = @"monday|tuesday|wednesday|thursday|friday|saturday|sunday";
     const string WeekdayBg = @"понеделник|вторник|сряда|четвъртък|петък|събота|неделя";
-    const string Unreachable = "I couldn't open your routines just now (routines.json is busy), so nothing changed. Try again in a moment.";
+    static string Unreachable => T("I couldn't open your routines just now (routines.json is busy), so nothing changed. Try again in a moment.",
+                                  "Не успях да отворя рутините (routines.json е зает), затова нищо не се промени. Опитай пак след малко.");
 
     static readonly Regex[] AddRules =
     [
@@ -165,9 +176,12 @@ public static partial class RoutineAnswers
         if (ListRules.Any(rule => rule.IsMatch(text)))
         {
             IReadOnlyList<Routine> all = store.All();
-            if (all.Count == 0) return "No routines yet. Try: \"every morning at 8 tell me what's on my calendar today\".";
-            return "Your routines:\n" + string.Join("\n", all.Select((routine, index) => $"{index + 1}. {routine.DaysText} at {routine.TimeText}: {routine.Prompt}"))
-                   + "\n\n\"Delete routine 1\" removes one.";
+            if (all.Count == 0)
+                return T("No routines yet. Try: \"every morning at 8 tell me what's on my calendar today\".",
+                         "Още нямаш рутини. Пробвай: „всяка сутрин в 8 кажи ми какво имам в календара днес“.");
+            return T("Your routines:\n", "Рутините ти:\n")
+                   + string.Join("\n", all.Select((routine, index) => $"{index + 1}. {routine.DaysText} {T("at", "в")} {routine.TimeText}: {routine.Prompt}"))
+                   + T("\n\n\"Delete routine 1\" removes one.", "\n\nС „изтрий рутина 1“ махаш първата.");
         }
 
         foreach (Regex rule in RemoveRules)
@@ -184,7 +198,9 @@ public static partial class RoutineAnswers
                 DiagnosticLog.Error("Removing a routine failed", ex);
                 return Unreachable;
             }
-            return gone is null ? "I don't have a routine like that. \"My routines\" lists them." : $"Removed: {gone.DaysText} at {gone.TimeText}, \"{gone.Prompt}\".";
+            return gone is null
+                ? T("I don't have a routine like that. \"My routines\" lists them.", "Нямам такава рутина. Кажи „моите рутини“, за да ги видиш.")
+                : T($"Removed: {gone.DaysText} at {gone.TimeText}, \"{gone.Prompt}\".", $"Махнах: {gone.DaysText} в {gone.TimeText}, „{gone.Prompt}“.");
         }
 
         foreach (Regex rule in AddRules)
@@ -198,9 +214,11 @@ public static partial class RoutineAnswers
                 DiagnosticLog.Error("Adding a routine failed", ex);
                 return Unreachable;
             }
-            string first = saved.LastRun.Length > 0 ? "starting tomorrow" : "starting today";
-            return $"OK: {saved.DaysText} at {saved.TimeText} I'll ask myself \"{saved.Prompt}\" and show you the answer ({first}). " +
-                   "If the PC is off at that time, it runs when you're back the same day. \"My routines\" lists them.";
+            string first = saved.LastRun.Length > 0 ? T("starting tomorrow", "от утре") : T("starting today", "от днес");
+            return T($"OK: {saved.DaysText} at {saved.TimeText} I'll ask myself \"{saved.Prompt}\" and show you the answer ({first}). " +
+                     "If the PC is off at that time, it runs when you're back the same day. \"My routines\" lists them.",
+                     $"Добре: {saved.DaysText} в {saved.TimeText} ще си задавам въпроса „{saved.Prompt}“ и ще ти показвам отговора ({first}). " +
+                     "Ако тогава компютърът е изключен, ще го направя, щом се върнеш същия ден. Виж ги с „моите рутини“.");
         }
         return null;
     }

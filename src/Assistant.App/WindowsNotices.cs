@@ -4,6 +4,7 @@ using Assistant.Core.Diagnostics;
 using Assistant.Core.Notifications;
 using Windows.UI.Notifications;
 using Windows.UI.Notifications.Management;
+using static Assistant.Core.ReplyLanguage;
 
 namespace Assistant.App;
 
@@ -30,15 +31,17 @@ sealed class WindowsNotices : INoticeSource
             if (access != UserNotificationListenerAccessStatus.Allowed)
             {
                 return ([], access == UserNotificationListenerAccessStatus.Denied
-                    ? "Windows doesn't allow it. Turn on Settings > Privacy & security > Notifications > \"Let apps access your notifications\", then ask again."
-                    : "Windows asked whether I may, and got no answer. Ask again to see the question.");
+                    ? T("Windows doesn't allow it. Turn on Settings > Privacy & security > Notifications > \"Let apps access your notifications\", then ask again.",
+                        "Windows не позволява. Включи Настройки > Поверителност и защита > Известия > „Разрешаване на приложенията да имат достъп до известията ви“ и ме попитай пак.")
+                    : T("Windows asked whether I may, and got no answer. Ask again to see the question.",
+                        "Windows попита дали може да ги чета, но не получи отговор. Попитай ме пак, за да видиш въпроса."));
             }
             return ((await ReadAllAsync(listener, explain: true)).Select(pair => pair.Notice).ToList(), null);
         }
         catch (Exception ex) when (ex is COMException or UnauthorizedAccessException or InvalidOperationException or TypeLoadException)
         {
             DiagnosticLog.Error("Couldn't read notifications", ex);
-            return ([], $"Windows refused ({ex.Message.Trim()}).");
+            return ([], T($"Windows refused ({ex.Message.Trim()}).", $"Windows отказа ({ex.Message.Trim()})."));
         }
     }
 

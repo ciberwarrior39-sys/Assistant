@@ -47,7 +47,7 @@ static class CheckUp
 
     // ---- Speed --------------------------------------------------------------------------------------------------
 
-    public static async Task<ActionReply> SpeedAsync(bool gameMode, CancellationToken ct)
+    public static async Task<ActionReply> SpeedAsync(bool gameMode, bool bg, CancellationToken ct)
     {
         (double cpuPercent, List<AppLoad> apps) = await Task.Run(() => MeasureApps(ct), ct);
         Memory memory = Memory.Now();
@@ -61,39 +61,53 @@ static class CheckUp
         bool cpuBusy = cpuPercent >= 80;
         bool diskTight = system is not null && system.TotalFreeSpace < Math.Min(10L << 30, system.TotalSize / 10);
         if (memoryTight)
-            text.AppendLine($"Memory is the tight spot: {Gb(memory.UsedBytes)} of {Gb(memory.TotalBytes)} is in use ({memory.LoadPercent}%). " +
-                            "When it fills up, Windows starts using the disk instead, and everything slows down.");
+            text.AppendLine(bg
+                ? $"Паметта не стига: заети са {Gb(memory.UsedBytes)} от {Gb(memory.TotalBytes)} ({memory.LoadPercent}%). " +
+                  "Като се напълни, Windows започва да ползва диска вместо нея и всичко се забавя."
+                : $"Memory is the tight spot: {Gb(memory.UsedBytes)} of {Gb(memory.TotalBytes)} is in use ({memory.LoadPercent}%). " +
+                  "When it fills up, Windows starts using the disk instead, and everything slows down.");
         if (cpuBusy)
-            text.AppendLine($"The processor is busy: {cpuPercent:0}% right now" +
+            text.AppendLine((bg ? $"Процесорът е натоварен: {cpuPercent:0}% в момента" : $"The processor is busy: {cpuPercent:0}% right now") +
                             (apps.OrderByDescending(app => app.CpuPercent).FirstOrDefault() is { CpuPercent: >= HeavyCpu } top
-                                ? $", mostly {top.Name} ({top.CpuPercent:0}%)."
+                                ? $", {(bg ? "най-вече от" : "mostly")} {top.Name} ({top.CpuPercent:0}%)."
                                 : "."));
         if (diskTight)
-            text.AppendLine($"The system drive is nearly full ({Gb(system!.TotalFreeSpace)} free). Windows slows down when it has no room to work.");
+            text.AppendLine(bg
+                ? $"Системният диск е почти пълен (свободни са {Gb(system!.TotalFreeSpace)}). Windows се забавя, когато няма място, с което да работи."
+                : $"The system drive is nearly full ({Gb(system!.TotalFreeSpace)} free). Windows slows down when it has no room to work.");
         if (!memoryTight && !cpuBusy && !diskTight)
-            text.AppendLine($"Nothing is overloaded right now: memory {memory.LoadPercent}%, processor {cpuPercent:0}%. " +
-                            "If it's slow only at certain moments, ask me again while it's happening.");
+            text.AppendLine(bg
+                ? $"В момента нищо не е претоварено: памет {memory.LoadPercent}%, процесор {cpuPercent:0}%. " +
+                  "Ако се бави само понякога, питай ме пак, докато се случва."
+                : $"Nothing is overloaded right now: memory {memory.LoadPercent}%, processor {cpuPercent:0}%. " +
+                  "If it's slow only at certain moments, ask me again while it's happening.");
 
         text.AppendLine();
-        text.AppendLine("Using the most right now:");
+        text.AppendLine(bg ? "Най-много ползват в момента:" : "Using the most right now:");
         foreach (AppLoad app in apps.OrderByDescending(app => app.Bytes).Take(ShownApps))
-            text.AppendLine($"- {app.Name}: {Mb(app.Bytes)} of memory{(app.Processes > 1 ? $" ({app.Processes} processes)" : "")}" +
-                            (app.CpuPercent >= 1 ? $", {app.CpuPercent:0}% processor" : ""));
+            text.AppendLine($"- {app.Name}: {Mb(app.Bytes)} {(bg ? "памет" : "of memory")}{(app.Processes > 1 ? $" ({app.Processes} {(bg ? "процеса" : "processes")})" : "")}" +
+                            (app.CpuPercent >= 1 ? $", {app.CpuPercent:0}% {(bg ? "процесор" : "processor")}" : ""));
 
         List<StartupEntry> starting = startup.Where(entry => entry.Enabled).ToList();
         if (starting.Count > 0)
         {
             text.AppendLine();
-            text.AppendLine($"{starting.Count} app{(starting.Count == 1 ? "" : "s")} start with Windows: " +
-                            string.Join(", ", starting.Select(entry => entry.Name)) + ". " +
-                            "Each one slows the start a little and keeps using memory, so switch off the ones you don't need straight away.");
+            string intro = bg
+                ? (starting.Count == 1 ? "1 приложение се стартира с Windows: " : $"{starting.Count} приложения се стартират с Windows: ")
+                : $"{starting.Count} app{(starting.Count == 1 ? "" : "s")} start with Windows: ";
+            text.AppendLine(intro + string.Join(", ", starting.Select(entry => entry.Name)) + ". " +
+                            (bg ? "Всяко забавя малко пускането и заема памет, затова спри тези, които не ти трябват веднага."
+                                : "Each one slows the start a little and keeps using memory, so switch off the ones you don't need straight away."));
         }
 
         if (uptime > TimeSpan.FromDays(3))
         {
             text.AppendLine();
-            text.AppendLine($"The PC hasn't restarted in {uptime.Days} days. A restart (not shut down, which Windows only half does) " +
-                            "clears out apps that slowly take more memory and finishes updates.");
+            text.AppendLine(bg
+                ? $"Компютърът не е рестартиран от {uptime.Days} дни. Рестартирането (не „Изключване“, при което Windows спира само наполовина) " +
+                  "разчиства приложенията, които с времето заемат все повече памет, и довършва актуализациите."
+                : $"The PC hasn't restarted in {uptime.Days} days. A restart (not shut down, which Windows only half does) " +
+                  "clears out apps that slowly take more memory and finishes updates.");
         }
 
         var options = new List<ActionOption>();
@@ -105,15 +119,16 @@ static class CheckUp
                               && (app.Bytes >= HeavyBytes || app.CpuPercent >= HeavyCpu))
                 .OrderByDescending(app => app.Bytes)
                 .Take(CloseButtons)
-                .Select(app => new ActionOption($"Close {app.Name}", new CloseApp(app.Name, app.ProcessName))));
+                .Select(app => new ActionOption(bg ? $"Затвори {app.Name}" : $"Close {app.Name}", new CloseApp(app.Name, app.ProcessName, bg))));
         }
         options.AddRange(starting
             .Where(entry => entry.Changeable)
             .Take(StartupButtons)
-            .Select(entry => new ActionOption($"Don't start {entry.Name} with Windows", new StartupApp(entry.Name, entry.Entry, entry.InStartupFolder, false))));
+            .Select(entry => new ActionOption(bg ? $"Не пускай {entry.Name} с Windows" : $"Don't start {entry.Name} with Windows",
+                new StartupApp(entry.Name, entry.Entry, entry.InStartupFolder, false, bg))));
         if (starting.Any(entry => !entry.Changeable) || starting.Count(entry => entry.Changeable) > StartupButtons)
-            options.Add(new ActionOption("All startup apps", new OpenSettings("Startup apps", "ms-settings:startupapps")));
-        if (diskTight) options.Add(new ActionOption("Find what's taking space", new PcCheckUp(CheckUpKind.Space)));
+            options.Add(new ActionOption(bg ? "Всички при стартиране" : "All startup apps", new OpenSettings("Startup apps", "ms-settings:startupapps", bg)));
+        if (diskTight) options.Add(new ActionOption(bg ? "Виж какво заема място" : "Find what's taking space", new PcCheckUp(CheckUpKind.Space, bg)));
 
         DiagnosticLog.Info($"Speed check-up: memory {memory.LoadPercent}%, processor {cpuPercent:0}%, {starting.Count} startup apps");
         return new ActionReply(text.ToString().TrimEnd()) { Options = options };
@@ -200,14 +215,15 @@ static class CheckUp
     }
 
     // "Google Chrome" instead of "chrome", from the program's own description.
-    static string? FriendlyName(Process process)
+    internal static string? FriendlyName(Process process)
     {
         try
         {
             string? description = process.MainModule?.FileVersionInfo.FileDescription?.Trim();
             return string.IsNullOrEmpty(description) || description.Length > 40 ? null : description;
         }
-        catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or NotSupportedException)
+        // IOException: the program's file is gone (its USB stick was pulled out) while it still runs.
+        catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or NotSupportedException or IOException or UnauthorizedAccessException)
         {
             return null;
         }
@@ -220,6 +236,9 @@ static class CheckUp
         using Process self = Process.GetCurrentProcess();
         return self.ProcessName;
     }
+
+    /// <summary>Windows' own programs and this app: never offered to close or end.</summary>
+    internal static bool HandsOff(string processName) => NeverClose.Contains(processName) || IsThisApp(processName);
 
     static bool IsThisApp(string processName) => processName.Equals(ThisApp, StringComparison.OrdinalIgnoreCase);
 
@@ -239,10 +258,10 @@ static class CheckUp
     /// "Close chrome": finds the open app the name means (its program name, its description or a window title), then
     /// closes it like the check-up's button does. Several apps that fit become buttons to choose from.
     /// </summary>
-    public static async Task<ActionReply> CloseByNameAsync(string name, bool gameMode, CancellationToken ct)
+    public static async Task<ActionReply> CloseByNameAsync(string name, bool gameMode, bool bg, CancellationToken ct)
     {
         string wanted = name.Trim();
-        if (gameMode) return new ActionReply("A game is running, so I'm not closing anything right now.");
+        if (gameMode) return new ActionReply(bg ? "Върви игра, затова сега не затварям нищо." : "A game is running, so I'm not closing anything right now.");
 
         // Walking every process and reading its program file takes a while: off the UI thread.
         Dictionary<string, string> found = await Task.Run(() =>
@@ -279,16 +298,16 @@ static class CheckUp
         var exact = found.Where(app => Same(app.Key, wanted) || Same(app.Value, wanted)).ToList();
         if (exact.Count == 1) found = new Dictionary<string, string> { [exact[0].Key] = exact[0].Value };
 
-        if (found.Count == 0) return new ActionReply($"I don't see {wanted} among the open apps.");
+        if (found.Count == 0) return new ActionReply(bg ? $"Не виждам {wanted} сред отворените програми." : $"I don't see {wanted} among the open apps.");
         if (found.Count == 1)
         {
             (string program, string shown) = (found.First().Key, found.First().Value);
-            return await CloseAsync(new CloseApp(shown, program), ct);
+            return await CloseAsync(new CloseApp(shown, program, bg), ct);
         }
-        return new ActionReply($"Several open apps fit \"{wanted}\". Which one?")
+        return new ActionReply(bg ? $"Няколко отворени програми съвпадат с „{wanted}“. Коя точно?" : $"Several open apps fit \"{wanted}\". Which one?")
         {
-            Options = [.. found.Take(4).Select(app => new ActionOption($"Close {app.Value}", new CloseApp(app.Value, app.Key))),
-                       new ActionOption("Cancel", null)],
+            Options = [.. found.Take(4).Select(app => new ActionOption(bg ? $"Затвори {app.Value}" : $"Close {app.Value}", new CloseApp(app.Value, app.Key, bg))),
+                       new ActionOption(bg ? "Отказ" : "Cancel", null)],
         };
     }
 
@@ -334,9 +353,10 @@ static class CheckUp
         Process[] processes = Process.GetProcessesByName(app.ProcessName);
         try
         {
-            if (processes.Length == 0) return new ActionReply($"{app.Name} isn't running anymore.");
+            bool bg = app.Bulgarian;
+            if (processes.Length == 0) return new ActionReply(bg ? $"{app.Name} вече е затворен." : $"{app.Name} isn't running anymore.");
             if (NeverClose.Contains(app.ProcessName) || IsThisApp(app.ProcessName))
-                return new ActionReply($"I'd rather not close {app.Name}: Windows needs it.");
+                return new ActionReply(bg ? $"По-добре да не затварям {app.Name}: Windows има нужда от него." : $"I'd rather not close {app.Name}: Windows needs it.");
 
             long freeBefore = Memory.Now().AvailableBytes;
             var ids = processes.Select(process => (uint)process.Id).ToHashSet();
@@ -351,6 +371,7 @@ static class CheckUp
                 }
                 return true;
             }, IntPtr.Zero);
+            if (closed == 0 && bg) return new ActionReply($"{app.Name} няма прозорец за затваряне. Работи на заден план; спира се от неговите настройки или от иконата му до часовника.");
             if (closed == 0) return new ActionReply($"{app.Name} has no window to close. It runs in the background; its own settings or the tray icon can quit it.");
 
             for (int wait = 0; wait < 10 && processes.Any(IsRunning); wait++)
@@ -359,7 +380,9 @@ static class CheckUp
             long freed = Math.Max(0, Memory.Now().AvailableBytes - freeBefore);
             DiagnosticLog.Info("Closed an app");
             if (processes.Any(process => IsRunning(process) && HasVisibleWindow(process)))
-                return new ActionReply($"{app.Name} is still open. It may be asking you something, like whether to save. Have a look at its window.");
+                return new ActionReply(bg ? $"{app.Name} още е отворен. Може би пита нещо, например дали да запази. Виж прозореца му."
+                                          : $"{app.Name} is still open. It may be asking you something, like whether to save. Have a look at its window.");
+            if (bg) return new ActionReply($"Затворих {app.Name}.");
             return new ActionReply(freed >= 100L << 20
                 ? $"Closed {app.Name}. About {Mb(freed)} of memory is free again."
                 : $"Closed {app.Name}.");
@@ -468,6 +491,13 @@ static class CheckUp
         key.SetValue(app.Entry, flags, RegistryValueKind.Binary);
         DiagnosticLog.Info($"Startup app switched {(app.Enable ? "on" : "off")} from the check-up");
 
+        if (app.Bulgarian)
+            return app.Enable
+                ? new ActionReply($"{app.Name} пак ще се стартира с Windows.")
+                : new ActionReply($"{app.Name} вече няма да се стартира с Windows (от следващото пускане). Нищо не е деинсталирано и пак се отваря, когато го пуснеш.")
+                {
+                    Options = [new ActionOption("Включи го пак", app with { Enable = true })],
+                };
         return app.Enable
             ? new ActionReply($"{app.Name} starts with Windows again.")
             : new ActionReply($"{app.Name} won't start with Windows anymore (from the next start). Nothing was uninstalled, and it still opens when you start it yourself.")
@@ -478,7 +508,7 @@ static class CheckUp
 
     // ---- Space --------------------------------------------------------------------------------------------------
 
-    public static async Task<ActionReply> SpaceAsync(CancellationToken ct)
+    public static async Task<ActionReply> SpaceAsync(bool bg, CancellationToken ct)
     {
         Task<IReadOnlyList<(FileHit File, long Bytes)>> biggest = EverythingSearch.BiggestFilesAsync(1L << 30, 5, ct);
         (List<FileInfo> installers, List<FileInfo> temp, long downloadsBytes) = await Task.Run(() =>
@@ -489,96 +519,118 @@ static class CheckUp
         foreach (DriveInfo drive in DriveInfo.GetDrives().Where(drive => drive.DriveType == DriveType.Fixed && drive.IsReady))
         {
             double freeShare = (double)drive.TotalFreeSpace / drive.TotalSize;
-            text.AppendLine($"{drive.Name.TrimEnd('\\')} {Gb(drive.TotalFreeSpace)} free of {Gb(drive.TotalSize)}" +
-                            (freeShare < 0.1 ? " (nearly full)" : ""));
+            string name = drive.Name.TrimEnd('\\');
+            text.AppendLine((bg ? $"{name} {Gb(drive.TotalFreeSpace)} свободни от {Gb(drive.TotalSize)}" : $"{name} {Gb(drive.TotalFreeSpace)} free of {Gb(drive.TotalSize)}") +
+                            (freeShare < 0.1 ? (bg ? " (почти пълен)" : " (nearly full)") : ""));
         }
         text.AppendLine();
 
         long installerBytes = installers.Sum(file => file.Length);
         long tempBytes = temp.Sum(file => file.Length);
-        text.AppendLine("What can go:");
+        text.AppendLine(bg ? "Какво може да се махне:" : "What can go:");
         bool any = false;
         if (tempBytes >= 50L << 20)
         {
-            text.AppendLine($"- Temporary files: {Mb(tempBytes)}. Apps leave these behind; nothing needs them anymore.");
+            text.AppendLine(bg ? $"- Временни файлове: {Mb(tempBytes)}. Остават от приложенията и вече не трябват."
+                               : $"- Temporary files: {Mb(tempBytes)}. Apps leave these behind; nothing needs them anymore.");
             any = true;
         }
         if (installers.Count > 0)
         {
-            text.AppendLine($"- Old installers in Downloads: {installers.Count} ({Mb(installerBytes)}), downloaded over a month ago. " +
-                            "Once a program is installed, its installer isn't needed.");
+            text.AppendLine(bg
+                ? $"- Стари инсталатори в „Изтегляния“: {installers.Count} ({Mb(installerBytes)}), свалени преди повече от месец. " +
+                  "Щом програмата е инсталирана, инсталаторът ѝ не трябва."
+                : $"- Old installers in Downloads: {installers.Count} ({Mb(installerBytes)}), downloaded over a month ago. " +
+                  "Once a program is installed, its installer isn't needed.");
             any = true;
         }
         if (binBytes >= 50L << 20)
         {
-            text.AppendLine($"- The Recycle Bin: {Mb(binBytes)}. Deleted files still take space until it's emptied.");
+            text.AppendLine(bg ? $"- Кошчето: {Mb(binBytes)}. Изтритите файлове заемат място, докато не го изпразниш."
+                               : $"- The Recycle Bin: {Mb(binBytes)}. Deleted files still take space until it's emptied.");
             any = true;
         }
-        if (!any) text.AppendLine("- Nothing big: temporary files, old installers and the Recycle Bin are all small.");
+        if (!any) text.AppendLine(bg ? "- Нищо голямо: временните файлове, старите инсталатори и кошчето заемат малко."
+                                     : "- Nothing big: temporary files, old installers and the Recycle Bin are all small.");
         if (downloadsBytes >= 5L << 30)
-            text.AppendLine($"- Downloads holds {Gb(downloadsBytes)} altogether. Worth a look for things you've finished with.");
+            text.AppendLine(bg ? $"- „Изтегляния“ заема общо {Gb(downloadsBytes)}. Прегледай я за неща, които вече не ти трябват."
+                               : $"- Downloads holds {Gb(downloadsBytes)} altogether. Worth a look for things you've finished with.");
 
         IReadOnlyList<(FileHit File, long Bytes)> big = await biggest;
         if (big.Count > 0)
         {
             text.AppendLine();
-            text.AppendLine("Your biggest files (only you can tell if they can go):");
+            text.AppendLine(bg ? "Най-големите ти файлове (само ти знаеш дали могат да се махнат):" : "Your biggest files (only you can tell if they can go):");
             foreach ((FileHit file, long bytes) in big)
                 text.AppendLine($"- {file.FileName}: {Gb(bytes)}");
         }
 
         text.AppendLine();
-        text.Append("Windows' own clean-up (Settings > Storage) can also remove old update files, which need administrator rights.");
+        text.Append(bg ? "Windows също може да чисти (Настройки > Система > Съхранение), включително стари файлове от актуализации, за които трябват администраторски права."
+                       : "Windows' own clean-up (Settings > Storage) can also remove old update files, which need administrator rights.");
 
         var options = new List<ActionOption>();
-        if (tempBytes >= 50L << 20) options.Add(new ActionOption($"Delete temporary files ({Mb(tempBytes)})", new CleanUp(CleanUpKind.TempFiles)));
-        if (installers.Count > 0) options.Add(new ActionOption($"Move old installers to the Recycle Bin ({Mb(installerBytes)})", new CleanUp(CleanUpKind.OldInstallers)));
-        if (binBytes >= 50L << 20) options.Add(new ActionOption("Empty the Recycle Bin", new EmptyRecycleBin(false)));
-        options.Add(new ActionOption("Open Storage settings", new OpenSettings("Storage", "ms-settings:storagesense")));
+        if (tempBytes >= 50L << 20) options.Add(new ActionOption(bg ? $"Изтрий временните файлове ({Mb(tempBytes)})" : $"Delete temporary files ({Mb(tempBytes)})", new CleanUp(CleanUpKind.TempFiles, Bulgarian: bg)));
+        if (installers.Count > 0) options.Add(new ActionOption(bg ? $"Старите инсталатори в кошчето ({Mb(installerBytes)})" : $"Move old installers to the Recycle Bin ({Mb(installerBytes)})", new CleanUp(CleanUpKind.OldInstallers, Bulgarian: bg)));
+        if (binBytes >= 50L << 20) options.Add(new ActionOption(bg ? "Изпразни кошчето" : "Empty the Recycle Bin", new EmptyRecycleBin(false, bg)));
+        options.Add(new ActionOption(bg ? "Отвори „Съхранение“" : "Open Storage settings", new OpenSettings("Storage", "ms-settings:storagesense", bg)));
 
         DiagnosticLog.Info($"Space check-up: temp {tempBytes >> 20} MB, {installers.Count} old installers, bin {binBytes >> 20} MB");
         return new ActionReply(text.ToString().TrimEnd()) { Files = big.Select(item => item.File).ToList(), Options = options };
     }
 
     /// <summary>"Delete my temp files" in the chat: how much there is, and a button that does it.</summary>
-    public static async Task<ActionReply> AskToCleanAsync(CleanUpKind kind, CancellationToken ct)
+    public static async Task<ActionReply> AskToCleanAsync(CleanUpKind kind, bool bg, CancellationToken ct)
     {
         if (kind == CleanUpKind.TempFiles)
         {
             List<FileInfo> temp = await Task.Run(OldTempFiles, ct);
             long bytes = temp.Sum(file => file.Length);
-            if (temp.Count == 0) return new ActionReply("There are no old temporary files to delete.");
-            return new ActionReply($"There are {Mb(bytes)} of temporary files ({temp.Count:N0} files) that haven't been touched for a day. " +
-                                   "Apps leave these behind and nothing needs them anymore. Delete them? This can't be undone, but nothing of yours is in there.")
+            if (temp.Count == 0) return new ActionReply(bg ? "Няма стари временни файлове за триене." : "There are no old temporary files to delete.");
+            return new ActionReply(bg
+                ? $"Има {Mb(bytes)} временни файлове ({temp.Count:N0} {(temp.Count == 1 ? "файл" : "файла")}), непипани поне от ден. " +
+                  "Остават от приложенията и вече не трябват. Да ги изтрия ли? Това не може да се върне, но там няма нищо твое."
+                : $"There are {Mb(bytes)} of temporary files ({temp.Count:N0} files) that haven't been touched for a day. " +
+                  "Apps leave these behind and nothing needs them anymore. Delete them? This can't be undone, but nothing of yours is in there.")
             {
-                Options = [new ActionOption($"Delete temporary files ({Mb(bytes)})", new CleanUp(CleanUpKind.TempFiles)), new ActionOption("Cancel", null)],
+                Options = [new ActionOption(bg ? $"Изтрий временните файлове ({Mb(bytes)})" : $"Delete temporary files ({Mb(bytes)})", new CleanUp(CleanUpKind.TempFiles, Bulgarian: bg)),
+                           new ActionOption(bg ? "Отказ" : "Cancel", null)],
             };
         }
 
         List<FileInfo> installers = await Task.Run(OldInstallers, ct);
-        if (installers.Count == 0) return new ActionReply("There are no installers in Downloads older than a month.");
+        if (installers.Count == 0) return new ActionReply(bg ? "В „Изтегляния“ няма инсталатори, по-стари от месец." : "There are no installers in Downloads older than a month.");
         long size = installers.Sum(file => file.Length);
-        string names = string.Join(", ", installers.Take(6).Select(file => file.Name)) + (installers.Count > 6 ? $" and {installers.Count - 6} more" : "");
-        return new ActionReply($"{installers.Count} installer{(installers.Count == 1 ? "" : "s")} in Downloads {(installers.Count == 1 ? "is" : "are")} " +
-                               $"older than a month ({Mb(size)}): {names}. Move them to the Recycle Bin? They can be restored from it until it's emptied.")
+        string names = Names(installers, bg);
+        string question = bg
+            ? (installers.Count == 1 ? "1 инсталатор в „Изтегляния“ е по-стар" : $"{installers.Count} инсталатора в „Изтегляния“ са по-стари") +
+              $" от месец ({Mb(size)}): {names}. Да преместя ли в кошчето? Оттам можеш да върнеш всичко, докато не го изпразниш."
+            : $"{installers.Count} installer{(installers.Count == 1 ? "" : "s")} in Downloads {(installers.Count == 1 ? "is" : "are")} " +
+              $"older than a month ({Mb(size)}): {names}. Move them to the Recycle Bin? They can be restored from it until it's emptied.";
+        return new ActionReply(question)
         {
-            Options = [new ActionOption($"Move to the Recycle Bin ({Mb(size)})", new CleanUp(CleanUpKind.OldInstallers)), new ActionOption("Cancel", null)],
+            Options = [new ActionOption(bg ? $"Премести в кошчето ({Mb(size)})" : $"Move to the Recycle Bin ({Mb(size)})", new CleanUp(CleanUpKind.OldInstallers, Bulgarian: bg)),
+                       new ActionOption(bg ? "Отказ" : "Cancel", null)],
         };
     }
 
     /// <summary>Temporary files are deleted for good (they're leftovers); old installers go to the Recycle Bin.</summary>
     public static async Task<ActionReply> CleanAsync(CleanUp cleanUp, CancellationToken ct)
     {
+        bool bg = cleanUp.Bulgarian;
         if (cleanUp.Kind == CleanUpKind.TempFiles)
         {
             (long freed, int skipped) = await Task.Run(() => DeleteTempFiles(), ct);
             DiagnosticLog.Info($"Deleted temporary files from the check-up ({freed >> 20} MB)");
+            if (bg)
+                return new ActionReply($"Изтрих {Mb(freed)} временни файлове." +
+                                       (skipped == 0 ? "" : skipped == 1 ? " 1 файл още се използва и остана; друг път." : $" {skipped:N0} файла още се използват и останаха; друг път."));
             return new ActionReply($"Deleted {Mb(freed)} of temporary files." +
                                    (skipped > 0 ? $" {skipped:N0} were still in use and stayed; they can go another time." : ""));
         }
 
         List<FileInfo> installers = await Task.Run(OldInstallers, ct);
-        if (installers.Count == 0) return new ActionReply("There are no old installers in Downloads anymore.");
+        if (installers.Count == 0) return new ActionReply(bg ? "В „Изтегляния“ вече няма стари инсталатори." : "There are no old installers in Downloads anymore.");
         var moved = new List<FileInfo>();
         foreach (FileInfo file in installers)
         {
@@ -594,13 +646,21 @@ static class CheckUp
             }
         }
         DiagnosticLog.Info($"Moved {moved.Count} old installers to the Recycle Bin from the check-up");
-        string names = string.Join(", ", moved.Take(6).Select(file => file.Name)) + (moved.Count > 6 ? $" and {moved.Count - 6} more" : "");
-        return new ActionReply($"Moved {moved.Count} old installer{(moved.Count == 1 ? "" : "s")} ({Mb(moved.Sum(file => file.Length))}) " +
-                               $"to the Recycle Bin: {names}. They still take space until the Recycle Bin is emptied, and can be restored from it until then.")
+        string names = Names(moved, bg);
+        string done = bg
+            ? $"Преместих в кошчето {moved.Count} {(moved.Count == 1 ? "стар инсталатор" : "стари инсталатора")} ({Mb(moved.Sum(file => file.Length))}): {names}. " +
+              "Мястото се освобождава, чак като изпразниш кошчето; дотогава можеш да ги върнеш."
+            : $"Moved {moved.Count} old installer{(moved.Count == 1 ? "" : "s")} ({Mb(moved.Sum(file => file.Length))}) " +
+              $"to the Recycle Bin: {names}. They still take space until the Recycle Bin is emptied, and can be restored from it until then.";
+        return new ActionReply(done)
         {
-            Options = [new ActionOption("Empty the Recycle Bin", new EmptyRecycleBin(false))],
+            Options = [new ActionOption(bg ? "Изпразни кошчето" : "Empty the Recycle Bin", new EmptyRecycleBin(false, bg))],
         };
     }
+
+    static string Names(List<FileInfo> files, bool bg) =>
+        string.Join(", ", files.Take(6).Select(file => file.Name)) +
+        (files.Count > 6 ? (bg ? $" и още {files.Count - 6}" : $" and {files.Count - 6} more") : "");
 
     // Installers and disk images in Downloads (not in folders inside it) not changed for a month.
     static List<FileInfo> OldInstallers()

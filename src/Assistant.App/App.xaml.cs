@@ -7,6 +7,7 @@ using System.Windows.Interop;
 using System.Windows.Threading;
 using Velopack;
 using Assistant.Core;
+using Assistant.Core.Actions;
 using Assistant.Core.Activity;
 using Assistant.Core.Characters;
 using Assistant.Core.Diagnostics;
@@ -17,6 +18,7 @@ using Assistant.Core.Search;
 using Assistant.Core.Setup;
 using Assistant.Core.Storage;
 using Assistant.Core.Tools;
+using Assistant.Core.Trouble;
 using Assistant.Core.Voice;
 
 namespace Assistant.App;
@@ -85,6 +87,7 @@ public partial class App : Application
     Action? reviewNow; // set once the review is wired up, used by the tray menu
     VoiceController? voice;
     Action? openSettings;    // set once everything exists, used by the tray menu
+    Action? somethingWrong;  // tray > Something's wrong
     Action<string>? openSettingsAt;                  // Settings at a page ("What's new")
     System.Windows.Controls.MenuItem? installItem;   // "Install version …", shown when an update is out (notify mode)
     Func<Task>? installUpdate;                       // tray > Install version …
@@ -304,6 +307,12 @@ public partial class App : Application
         character.Show();
         CharacterLife? life = null; // made once game mode is known, below
 
+        somethingWrong = () =>
+        {
+            character.ShowAgain();
+            character.OpenChat();
+            bubble.ShowTrouble();
+        };
         tray = CreateTrayIcon(character, data.Root);
 
         // Automatic updates (installed copies only): downloaded quietly, installed on the next start.
@@ -406,6 +415,7 @@ public partial class App : Application
             {
                 mood.Touch();
                 DiagnosticLog.Info("Running a routine"); // never what it asks
+                ReplyLanguage.Bulgarian = ReplyLanguage.IsBulgarian(due.Prompt); // for "every day" in the chat
                 await bubble.RunShortcutAsync($"{due.DaysText}, {due.TimeText}", due.Prompt,
                     showNote: note =>
                     {
@@ -800,6 +810,45 @@ public partial class App : Application
         };
         watcher.Start();
 
+        // An app stuck for 20 seconds: a note, and in the chat what can be done about it. Never during a game.
+        var stuckApps = new StuckAppWatcher();
+        var stuckTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
+        stuckTimer.Tick += async (_, _) =>
+        {
+            if (!config.NoticeTrouble || !character.IsVisible) return;
+            if (await stuckApps.LookAsync(gaming, TroubleLabel.Bulgarian) is not { } stuck || gaming) return;
+            bubble.Say(stuck.Reply);
+            character.ShowNote(stuck.Note, TimeSpan.FromSeconds(15), character.OpenChat);
+        };
+        stuckTimer.Start();
+        _ = NoticeSuddenStopAsync();
+
+        // The PC stopped without shutting down (a blue screen, a power cut): said once, a little after the start.
+        async Task NoticeSuddenStopAsync()
+        {
+            await Task.Delay(TimeSpan.FromSeconds(20));
+            if (!config.NoticeTrouble || gaming || !character.IsVisible) return;
+            if (await CrashHistory.UnexpectedRestartAsync(CancellationToken.None) is not { } at || DateTime.Now - at > TimeSpan.FromDays(1)) return;
+            string start = at.ToString("s", System.Globalization.CultureInfo.InvariantCulture);
+            if (config.LastStopNoted == start) return;
+            config.LastStopNoted = start;
+            try
+            {
+                config.Save(data.ConfigFile);
+            }
+            catch (IOException ex)
+            {
+                DiagnosticLog.Error("Could not save config.json", ex);
+            }
+            bool bg = TroubleLabel.Bulgarian;
+            bubble.Say(new ActionReply(bg ? "Последния път компютърът спря внезапно, без да се изключи както трябва. Искаш ли да видя защо?"
+                                          : "Last time, the PC stopped suddenly, without shutting down properly. Shall I look why?")
+            {
+                Options = [new ActionOption(bg ? "Да, виж защо" : "Yes, look why", new RestartHistoryCheck(bg))],
+            });
+            character.ShowNote(bg ? "компютърът спря внезапно" : "the PC stopped suddenly", TimeSpan.FromSeconds(15), character.OpenChat);
+        }
+
         // Close while I play Riot games: every 2 seconds, a look at the names of running programs (nothing else).
         // Not while Settings is open, so ticking the box doesn't quit before it's saved.
         var riotWatch = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
@@ -879,6 +928,7 @@ public partial class App : Application
     {
         var menu = new System.Windows.Controls.ContextMenu();
         menu.Items.Add(TrayEntry("Show assistant", () => character.ShowAgain()));
+        menu.Items.Add(TrayEntry(TroubleLabel.Text + "…", () => somethingWrong?.Invoke()));
         menu.Items.Add(TrayEntry("Settings…", () => openSettings?.Invoke()));
         menu.Items.Add(TrayEntry("Hide for 1 hour", () => character.HideFor(TimeSpan.FromHours(1))));
         menu.Items.Add(TrayEntry("Open data folder", () => Shell.OpenFolder(dataRoot)));

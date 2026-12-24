@@ -18,14 +18,14 @@ public sealed record WebSearch(string Query) : ActionIntent;
 
 public enum VolumeOp { Up, Down, Set, Mute, Unmute, Query }
 
-public sealed record VolumeChange(VolumeOp Op, int Percent = 0) : ActionIntent;
+public sealed record VolumeChange(VolumeOp Op, int Percent = 0, bool Bulgarian = false) : ActionIntent;
 
 public enum MediaOp { PlayPause, Next, Previous }
 
 public sealed record MediaCommand(MediaOp Op) : ActionIntent;
 
 /// <summary>A page of Windows Settings, by its ms-settings: link.</summary>
-public sealed record OpenSettings(string Page, string Link) : ActionIntent;
+public sealed record OpenSettings(string Page, string Link, bool Bulgarian = false) : ActionIntent;
 
 public sealed record LockPc : ActionIntent;
 
@@ -37,7 +37,7 @@ public sealed record SwitchTheme : ActionIntent;
 public sealed record TakeScreenshot : ActionIntent;
 
 /// <summary>Asks first; Confirmed is set by the "Empty the Recycle Bin" button.</summary>
-public sealed record EmptyRecycleBin(bool Confirmed) : ActionIntent;
+public sealed record EmptyRecycleBin(bool Confirmed, bool Bulgarian = false) : ActionIntent;
 
 /// <summary>
 /// "Why is my PC slow?" (Speed), "my disk is full" (Space) or "my internet isn't working" (Internet): a check-up of this
@@ -46,26 +46,27 @@ public sealed record EmptyRecycleBin(bool Confirmed) : ActionIntent;
 public enum CheckUpKind { Speed, Space, Internet }
 
 /// <summary>Empties Windows' list of remembered website addresses (the DNS cache), like "ipconfig /flushdns".</summary>
-public sealed record FlushDns : ActionIntent;
+public sealed record FlushDns(bool Bulgarian = false) : ActionIntent;
 
 /// <summary>
 /// Measures the download and upload speed with Cloudflare's speed test ("speed test", or the check-up's button).
 /// </summary>
-public sealed record SpeedTest : ActionIntent;
+public sealed record SpeedTest(bool Bulgarian = false) : ActionIntent;
 
 /// <summary>A web page by its address, such as a café's Wi-Fi login page.</summary>
-public sealed record OpenWebPage(string Url) : ActionIntent;
+public sealed record OpenWebPage(string Url, bool Bulgarian = false) : ActionIntent;
 
-public sealed record PcCheckUp(CheckUpKind Kind) : ActionIntent;
+/// <summary>Bulgarian: the answer and its buttons are in Bulgarian, because it was asked in Bulgarian.</summary>
+public sealed record PcCheckUp(CheckUpKind Kind, bool Bulgarian = false) : ActionIntent;
 
 /// <summary>Closes an app's windows the polite way, like clicking X on each (it may still ask to save).</summary>
-public sealed record CloseApp(string Name, string ProcessName) : ActionIntent;
+public sealed record CloseApp(string Name, string ProcessName, bool Bulgarian = false) : ActionIntent;
 
 /// <summary>
 /// Turns an app's start with Windows off or back on, the way Task Manager does (nothing is deleted).
 /// InStartupFolder: a shortcut in the Startup folder rather than a Run entry.
 /// </summary>
-public sealed record StartupApp(string Name, string Entry, bool InStartupFolder, bool Enable) : ActionIntent;
+public sealed record StartupApp(string Name, string Entry, bool InStartupFolder, bool Enable, bool Bulgarian = false) : ActionIntent;
 
 /// <summary>"Close chrome": the app is found among the open windows by its name, then closed like CloseApp.</summary>
 public sealed record CloseNamed(string Name) : ActionIntent;
@@ -74,10 +75,10 @@ public sealed record CloseNamed(string Name) : ActionIntent;
 /// "Shut down my computer", "restart my pc". Asks first; Confirmed is set by its button, and Windows then counts
 /// down for a few seconds, during which CancelPowerOff stops it.
 /// </summary>
-public sealed record PowerOff(bool Restart, bool Confirmed) : ActionIntent;
+public sealed record PowerOff(bool Restart, bool Confirmed, bool Bulgarian = false) : ActionIntent;
 
 /// <summary>Stops a shut down or restart that is counting down.</summary>
-public sealed record CancelPowerOff : ActionIntent;
+public sealed record CancelPowerOff(bool Bulgarian = false) : ActionIntent;
 
 /// <summary>"What's my battery level?"</summary>
 public sealed record BatteryLevel : ActionIntent;
@@ -88,7 +89,7 @@ public enum CleanUpKind { TempFiles, OldInstallers }
 /// Temporary files are deleted; old installers in Downloads go to the Recycle Bin. Asked for in the chat ("delete my temp
 /// files") it says how much first, and its button (Confirmed) does it.
 /// </summary>
-public sealed record CleanUp(CleanUpKind Kind, bool Confirmed = true) : ActionIntent;
+public sealed record CleanUp(CleanUpKind Kind, bool Confirmed = true, bool Bulgarian = false) : ActionIntent;
 
 /// <summary>
 /// "Make a backup of my CV on the desktop", "copy report.docx to the USB": find the file, copy it into that folder.

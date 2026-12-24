@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.RegularExpressions;
+using static Assistant.Core.ReplyLanguage;
 
 namespace Assistant.Core.Search;
 
@@ -32,6 +33,10 @@ public sealed class EverythingSearch : IFileSearch
 
     public string Name => "Everything";
 
+    static string NotRunning => T("Everything is not running", "Everything не е пуснат");
+
+    static string Missing => T("Everything64.dll is missing from lib", "липсва Everything64.dll в lib");
+
     public bool IsAvailable(out string problem)
     {
         try
@@ -44,14 +49,14 @@ public sealed class EverythingSearch : IFileSearch
                     return true;
                 }
                 problem = Native.Everything_GetLastError() == Native.ERROR_IPC
-                    ? "Everything is not running"
-                    : "Everything did not respond";
+                    ? NotRunning
+                    : T("Everything did not respond", "Everything не отговаря");
                 return false;
             }
         }
         catch (DllNotFoundException)
         {
-            problem = "Everything64.dll is missing from lib";
+            problem = Missing;
             return false;
         }
     }
@@ -116,8 +121,8 @@ public sealed class EverythingSearch : IFileSearch
                 if (!Native.Everything_QueryW(true))
                 {
                     return FileSearchResult.Unavailable(Native.Everything_GetLastError() == Native.ERROR_IPC
-                        ? "Everything is not running"
-                        : "the search failed");
+                        ? NotRunning
+                        : T("the search failed", "търсенето се провали"));
                 }
 
                 var candidates = new List<FileHit>();
@@ -160,7 +165,7 @@ public sealed class EverythingSearch : IFileSearch
         }
         catch (DllNotFoundException)
         {
-            return FileSearchResult.Unavailable("Everything64.dll is missing from lib");
+            return FileSearchResult.Unavailable(Missing);
         }
     }
 

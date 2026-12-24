@@ -5,6 +5,7 @@ using System.Text.RegularExpressions;
 using Assistant.Core.Llm;
 using Assistant.Core.Memory;
 using Assistant.Core.Search;
+using static Assistant.Core.ReplyLanguage;
 
 namespace Assistant.Core.Tools;
 
@@ -12,7 +13,7 @@ namespace Assistant.Core.Tools;
 /// remember: saves a fact, but only when the user's own message asks for it (spec: explicit saves only;
 /// anything the assistant infers goes to the weekly review instead). The check is in code, not left to the model.
 /// </summary>
-public sealed class RememberTool(MemoryStore memory, Func<string> currentUserText) : ITool
+public sealed partial class RememberTool(MemoryStore memory, Func<string> currentUserText) : ITool
 {
     static readonly string[] Cues =
         ["remember", "don't forget", "dont forget", "do not forget", "keep in mind", "save that", "memorize"];
@@ -45,14 +46,18 @@ public sealed class RememberTool(MemoryStore memory, Func<string> currentUserTex
 
     /// <summary>The user asked to save something ("remember that...", not "do you remember...?").</summary>
     public static bool IsRequest(string userText) =>
-        MemoryArguments.Mentions(userText, Cues) && !MemoryArguments.Mentions(userText, Questions);
+        MemoryArguments.Mentions(userText, Cues) && !MemoryArguments.Mentions(userText, Questions) || RequestBg().IsMatch(userText);
+
+    // Only at the start: "запомни" and "забрави" are also "he remembered" and "he forgot".
+    [GeneratedRegex(@"^\s*(?:(?:моля(?:\s+те)?|хей|ей|добре)[,\s]+)*(?:запомни|не\s+забравяй,?\s+че|имай\s+предвид)(?:\s*[,:]\s*|\s+)(?:(?:това|следното)\s*:\s*)?(?:че\s+)?(?<fact>\S.{2,})$", RegexOptions.IgnoreCase)]
+    private static partial Regex RequestBg();
 
     // Facts about how the assistant should behave. Only these go to preferences.md, the one file sent to the cloud,
     // so anything unclear stays in about-me.md, which never leaves this computer.
     static readonly Regex PreferenceWords = new(
-        @"\b(call me|talk to me|speak to me|answers?|repl(y|ies)|respond)\b|^(you should|you must|always|never|don't|do not|be)\b",
+        @"\b(call me|talk to me|speak to me|answers?|repl(y|ies)|respond)\b|^(you should|you must|always|never|don't|do not|be)\b|\b(наричай\s+ме|говори\s+ми|обръщай\s+се|отговаря\w*|отговори\w*)\b|^(винаги|никога|не\s+ми)\b",
         RegexOptions.IgnoreCase);
-    static readonly Regex PlaceWords = new(@"[A-Za-z]:\\|\b(folder|file|drive)\b", RegexOptions.IgnoreCase);
+    static readonly Regex PlaceWords = new(@"[A-Za-z]:\\|\b(folder|file|drive)\b|\b(папк|файл|диск)\w*", RegexOptions.IgnoreCase);
 
     /// <summary>
     /// The fact in the user's own words, for when the model didn't call remember:
@@ -61,6 +66,7 @@ public sealed class RememberTool(MemoryStore memory, Func<string> currentUserTex
     public static (string Fact, MemoryKind Kind)? FromMessage(string userText)
     {
         if (!IsRequest(userText)) return null;
+        if (RequestBg().Match(userText) is { Success: true } bg && Tidy(bg.Groups["fact"].Value) is { Length: >= 3 } said) return (said, KindOf(said));
 
         // Lower-casing keeps the length, so positions match the original text.
         string lower = userText.ToLowerInvariant().Replace('’', '\'');
@@ -79,11 +85,13 @@ public sealed class RememberTool(MemoryStore memory, Func<string> currentUserTex
             : Tidy(userText[..index]);
         if (fact.Length < 3) return null;
 
-        MemoryKind kind = PlaceWords.IsMatch(fact) ? MemoryKind.Places
-            : PreferenceWords.IsMatch(fact) ? MemoryKind.Preferences
-            : MemoryKind.AboutMe;
-        return (fact, kind);
+        return (fact, KindOf(fact));
     }
+
+    static MemoryKind KindOf(string fact) =>
+        PlaceWords.IsMatch(fact) ? MemoryKind.Places
+        : PreferenceWords.IsMatch(fact) ? MemoryKind.Preferences
+        : MemoryKind.AboutMe;
 
     // Drops punctuation and filler around the fact: ", please", "and", "can you", trailing "?".
     static string Tidy(string text)
@@ -112,8 +120,12 @@ public sealed class RememberTool(MemoryStore memory, Func<string> currentUserTex
         string file = Path.GetFileName(memory.FileFor(kind));
 
         return Task.FromResult(added
-            ? new ToolOutcome($"Saved to {file}.") { Notes = [$"Saved to {file}: {fact}"], Reply = "Got it, I'll remember that." }
-            : new ToolOutcome("This was already saved.") { Reply = "I already had that saved." });
+            ? new ToolOutcome($"Saved to {file}.")
+            {
+                Notes = [T($"Saved to {file}: {fact}", $"Записано в {file}: {fact}")],
+                Reply = T("Got it, I'll remember that.", "Добре, ще го запомня."),
+            }
+            : new ToolOutcome("This was already saved.") { Reply = T("I already had that saved.", "Това вече го помня.") });
     }
 }
 
@@ -168,7 +180,8 @@ public sealed partial class RecallTool(MemoryStore memory) : ITool
         if (all.Count == 0)
             return Task.FromResult(new ToolOutcome("Nothing is saved yet.")
             {
-                Reply = "I don't have anything saved about you yet. Say \"remember that ...\" and I'll keep it.",
+                Reply = T("I don't have anything saved about you yet. Say \"remember that ...\" and I'll keep it.",
+                          "Още нямам нищо записано за теб. Кажи „запомни, че …“ и ще го запомня."),
             });
 
         string topic = MemoryArguments.Text(arguments, "topic");
@@ -189,7 +202,8 @@ public sealed partial class RecallTool(MemoryStore memory) : ITool
         return Task.FromResult(new ToolOutcome(text.ToString()) { Files = files, Reply = reply, NothingFound = reply == NotSaved });
     }
 
-    const string NotSaved = "You haven't told me that yet. Say \"remember that ...\" and I'll keep it.";
+    static string NotSaved => T("You haven't told me that yet. Say \"remember that ...\" and I'll keep it.",
+                                "Това още го нямам записано. Кажи „запомни, че …“ и ще го запомня.");
 
     // The answer, from the saved lines themselves (no model call, so nothing can be made up):
     // the facts that share words with the question, or everything for "what do you know about me?".
@@ -207,8 +221,8 @@ public sealed partial class RecallTool(MemoryStore memory) : ITool
     /// <summary>Saved facts said back to the user, word for word ("my" becomes "your").</summary>
     public static string Say(IReadOnlyList<MemoryFact> facts) =>
         facts.Count == 1
-            ? $"I have this saved: {ToYou(facts[0].Text)}."
-            : "Here's what I have saved:\n" + string.Join("\n", facts.Select(fact => "- " + ToYou(fact.Text)));
+            ? T($"I have this saved: {ToYou(facts[0].Text)}.", $"Имам записано: „{ToYou(facts[0].Text)}“.")
+            : T("Here's what I have saved:\n", "Ето какво имам записано:\n") + string.Join("\n", facts.Select(fact => "- " + ToYou(fact.Text)));
 
     // Facts saved in the user's own words ("my name is Poni") are said back to them ("your name is Poni").
     static string ToYou(string fact) =>
@@ -231,18 +245,23 @@ public sealed partial class RecallTool(MemoryStore memory) : ITool
 /// forget: deletes saved lines that clearly match what the user named, at most two per request,
 /// and the app shows exactly which lines went.
 /// </summary>
-public sealed class ForgetTool(MemoryStore memory, Func<string> currentUserText) : ITool
+public sealed partial class ForgetTool(MemoryStore memory, Func<string> currentUserText) : ITool
 {
     const int MaxRemoved = 2;
 
     static readonly string[] Cues = ["forget", "delete", "remove", "erase", "don't remember", "stop remembering"];
 
     /// <summary>The user mentioned forgetting, so the message is about memory and stays local.</summary>
-    public static bool IsRequest(string userText) => MemoryArguments.Mentions(userText, ["forget"]);
+    public static bool IsRequest(string userText) => MemoryArguments.Mentions(userText, ["forget"]) || RequestBg().IsMatch(userText);
+
+    // "Забрави, че обичам джаз"; not "забрави" or "забрави за това" (never mind).
+    [GeneratedRegex(@"^\s*(?:(?:моля(?:\s+те)?|хей|ей|добре)[,\s]+)*забрави(?:\s*,\s*|\s+)(?!(?:за\s+)?(?:това|го|я|ги|ме)\W*$)(?:че\s+|за\s+|какво\s+казах\s+за\s+)?(?<fact>\S.{2,})$", RegexOptions.IgnoreCase)]
+    private static partial Regex RequestBg();
 
     /// <summary>What to forget, from "forget my CV folder" or "please forget that I like jazz": the words after the cue.</summary>
     public static string WhatToForget(string userText)
     {
+        if (RequestBg().Match(userText) is { Success: true } bg) return bg.Groups["fact"].Value.Trim().Trim('.', '!', '?', ',', ' ');
         string lower = userText.ToLowerInvariant().Replace('’', '\'');
         foreach (string cue in new[] { "stop remembering", "don't remember", "forget about", "forget that", "forget", "delete", "remove", "erase" })
         {
@@ -271,12 +290,12 @@ public sealed class ForgetTool(MemoryStore memory, Func<string> currentUserText)
 
     public Task<ToolOutcome> ExecuteAsync(JsonElement arguments, CancellationToken ct)
     {
-        if (!MemoryArguments.Mentions(currentUserText(), Cues))
+        if (!MemoryArguments.Mentions(currentUserText(), Cues) && !IsRequest(currentUserText()))
             return Task.FromResult(new ToolOutcome("Nothing deleted: only delete when the user asks you to forget something."));
 
         string[] words = MemoryStore.Words(MemoryArguments.Text(arguments, "fact"));
         if (words.Length == 0)
-            return Task.FromResult(new ToolOutcome("Nothing deleted. Ask which saved fact to forget.") { Reply = "What should I forget?" });
+            return Task.FromResult(new ToolOutcome("Nothing deleted. Ask which saved fact to forget.") { Reply = T("What should I forget?", "Кое да забравя?") });
 
         // A clear match: most of the user's words appear in the line.
         var matches = memory.AllFacts()
@@ -290,19 +309,21 @@ public sealed class ForgetTool(MemoryStore memory, Func<string> currentUserText)
             return Task.FromResult(new ToolOutcome("No saved fact matches. Nothing was deleted.")
             {
                 NothingFound = true,
-                Reply = "I don't have anything saved like that, so there was nothing to forget.",
+                Reply = T("I don't have anything saved like that, so there was nothing to forget.", "Нямам записано такова нещо, така че няма какво да забравя."),
             });
         if (matches.Count > MaxRemoved)
             return Task.FromResult(new ToolOutcome($"{matches.Count} saved facts match, so nothing was deleted.")
             {
-                Reply = $"{matches.Count} saved things match that, so I didn't delete any. Say a bit more about which one, or edit the memory files.",
+                Reply = T($"{matches.Count} saved things match that, so I didn't delete any. Say a bit more about which one, or edit the memory files.",
+                          $"Съвпадат {matches.Count} записани неща, затова не изтрих нищо. Кажи по-точно кое или редактирай файловете с паметта."),
             });
 
         IReadOnlyList<MemoryFact> removed = memory.Remove(matches);
         return Task.FromResult(new ToolOutcome("Deleted.")
         {
-            Notes = removed.Select(fact => $"Forgot ({Path.GetFileName(memory.FileFor(fact.Kind))}): {fact.Text}").ToList(),
-            Reply = removed.Count > 0 ? "Done, I've forgotten that." : "That was already gone.",
+            Notes = removed.Select(fact => T($"Forgot ({Path.GetFileName(memory.FileFor(fact.Kind))}): {fact.Text}",
+                                             $"Забравено ({Path.GetFileName(memory.FileFor(fact.Kind))}): {fact.Text}")).ToList(),
+            Reply = removed.Count > 0 ? T("Done, I've forgotten that.", "Готово, забравих го.") : T("That was already gone.", "Това вече беше изтрито."),
         });
     }
 }

@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Assistant.Core.Llm;
 using Assistant.Core.Search;
+using static Assistant.Core.ReplyLanguage;
 
 namespace Assistant.Core.Tools;
 
@@ -175,7 +176,8 @@ public sealed class SearchFilesTool(IFileSearch search) : ITool
         if (keywords.Length == 0 && extensions.Length == 0 && period == "any")
             return new ToolOutcome($"No search words were given. Ask the user what the {(folders ? "folder" : "file")} is called.")
             {
-                Reply = $"What's the {(folders ? "folder" : "file")} called? A word or two from its name is enough.",
+                Reply = T($"What's the {(folders ? "folder" : "file")} called? A word or two from its name is enough.",
+                          $"Как се казва {(folders ? "папката" : "файлът")}? Стигат една-две думи от името."),
             };
 
         DateTime? after = ModifiedAfter(period, DateTime.Now);
@@ -185,7 +187,7 @@ public sealed class SearchFilesTool(IFileSearch search) : ITool
         if (!result.Available)
             return new ToolOutcome($"File search is unavailable: {result.Problem}. Tell the user.")
             {
-                Reply = $"File search isn't working right now: {result.Problem}",
+                Reply = T($"File search isn't working right now: {result.Problem}", $"Търсенето на файлове не работи в момента: {result.Problem}"),
             };
 
         // Folders with the name: a few next to the files, ranked with them ("daskalo" the folder, then daskalo.sln);
@@ -234,29 +236,43 @@ public sealed class SearchFilesTool(IFileSearch search) : ITool
                 NothingFound = true,
                 Searched = asked,
                 Reply = keywords.Length > 0
-                    ? $"I couldn't find {(folders ? "a folder" : alsoFolders ? "a file or folder" : "a file")} with \"{string.Join(" ", keywords)}\" in its name. Try another word from the name."
-                    : $"I couldn't find any {(folders ? "folder" : "file")}s like that.",
+                    ? T($"I couldn't find {(folders ? "a folder" : alsoFolders ? "a file or folder" : "a file")} with \"{string.Join(" ", keywords)}\" in its name. Try another word from the name.",
+                        $"Не намерих {(folders ? "папка" : alsoFolders ? "файл или папка" : "файл")} с „{string.Join(" ", keywords)}“ в името. Пробвай с друга дума от него.")
+                    : T($"I couldn't find any {(folders ? "folder" : "file")}s like that.", $"Не намерих такива {(folders ? "папки" : "файлове")}."),
             };
 
         // The model gets names and dates only; the app shows the full paths itself.
         int folderCount = result.Files.Count(file => folderPaths.Contains(file.FullPath));
         string counted = Count(folderCount, result.Files.Count - folderCount);
-        var text = new StringBuilder($"Found {counted}, newest first:\n");
+        var text = new StringBuilder($"Found {counted}, newest first:\n"); // for the model: English
         foreach (FileHit file in result.Files)
             text.AppendLine($"- {file.FileName}{(folderPaths.Contains(file.FullPath) ? " (folder)" : "")} (modified {file.Modified:yyyy-MM-dd})");
-        string found = result.Files.Count == 1
-            ? $"here's the {(folderCount == 1 ? "folder" : "file")} I found."
-            : $"I found {counted}{(folderCount == 0 || folderCount == result.Files.Count ? ", newest first" : "")}.";
+        bool oneKind = folderCount == 0 || folderCount == result.Files.Count;
+        // Bulgarian: the same wording for one and several, so it also reads after "…, but ".
+        string found = T(result.Files.Count == 1
+                             ? $"here's the {(folderCount == 1 ? "folder" : "file")} I found."
+                             : $"I found {counted}{(oneKind ? ", newest first" : "")}.",
+                         result.Files.Count == 1
+                             ? $"намерих {(folderCount == 1 ? "една папка" : "един файл")}."
+                             : $"намерих {Counted(folderCount, result.Files.Count - folderCount)}{(oneKind ? ", най-новите са най-отгоре" : "")}.");
         return new ToolOutcome(text.ToString())
         {
             Files = result.Files,
             Searched = asked,
-            Reply = folderInstead ? $"No file has \"{string.Join(" ", keywords)}\" in its name, but {found}"
-                  : looser is null ? char.ToUpperInvariant(found[0]) + found[1..] : $"{looser}, {found}",
+            Reply = folderInstead ? T($"No file has \"{string.Join(" ", keywords)}\" in its name, but {found}",
+                                      $"Няма файл с „{string.Join(" ", keywords)}“ в името, но {found}")
+                  : looser is null ? char.ToUpperInvariant(found[0]) + found[1..] : $"{looser}{T(",", "")} {found}",
         };
     }
 
     const int MaxFoldersBesideFiles = 3;
+
+    static string Counted(int folders, int files)
+    {
+        string folderText = folders == 1 ? "1 папка" : $"{folders} папки";
+        string fileText = files == 1 ? "1 файл" : $"{files} файла";
+        return folders == 0 ? fileText : files == 0 ? folderText : $"{folderText} и {fileText}";
+    }
 
     // "2 files", "1 folder", "1 folder and 2 files".
     static string Count(int folders, int files) => (folders, files) switch
@@ -275,12 +291,14 @@ public sealed class SearchFilesTool(IFileSearch search) : ITool
         string all = string.Join(" ", keywords);
         string[] anyType = Array.Empty<string>();
         if (keywords.Length > 0 && extensions.Length > 0)
-            yield return (keywords, anyType, $"Nothing of that type has \"{all}\" in its name. In other types");
+            yield return (keywords, anyType, T($"Nothing of that type has \"{all}\" in its name. In other types",
+                                              $"Няма такъв вид файл с „{all}“ в името, но от друг вид"));
 
         string[] swapped = keywords.Select(word => Transliteration.Swap(word) ?? word).ToArray();
         if (!swapped.SequenceEqual(keywords))
         {
-            string spelled = $"Nothing has \"{all}\" in its name. Spelled \"{string.Join(" ", swapped)}\"";
+            string spelled = T($"Nothing has \"{all}\" in its name. Spelled \"{string.Join(" ", swapped)}\"",
+                               $"Няма нищо с „{all}“ в името, но изписано като „{string.Join(" ", swapped)}“");
             yield return (swapped, extensions, spelled);
             if (extensions.Length > 0) yield return (swapped, anyType, spelled);
         }
@@ -289,7 +307,8 @@ public sealed class SearchFilesTool(IFileSearch search) : ITool
         {
             foreach (string word in keywords.Where(word => word.Length >= 3).OrderByDescending(word => word.Length))
             {
-                string partly = $"Nothing has all of \"{all}\" in its name. With just \"{word}\"";
+                string partly = T($"Nothing has all of \"{all}\" in its name. With just \"{word}\"",
+                                  $"Никое име не съдържа всичко от „{all}“, но само с „{word}“");
                 yield return (new[] { word }, extensions, partly);
                 if (extensions.Length > 0) yield return (new[] { word }, anyType, partly);
             }

@@ -58,6 +58,26 @@ action | take a screenshot
 action | lock my pc
 action | google best pizza in sofia
 
+# "Something's wrong" and what's behind it (More.Trouble.cs has many more)
+# Asked in Bulgarian
+tool:get_recent_activity | какво правих днес?
+tool:get_recent_activity | колко време прекарах в Word вчера?
+tool:remember | запомни, че обичам кафе
+tool:forget | забрави, че имам куче
+quick_answer | колко е часът?
+quick_answer | пусни таймер за 5 минути
+action | something's wrong
+action | нещо не е наред
+action | no sound
+action | my printer isn't printing
+action | why did my pc restart?
+action | chrome is frozen
+action | I can't delete report.docx
+action | what does error 0x80070005 mean?
+cloud | the ship is stuck
+cloud+lookup | why did the stock market crash?
+cloud+lookup | why is there no sound in space?
+
 # PC check-up: "why is it slow?" and "where did my space go?"
 action | Why is my PC so slow?
 action | my laptop keeps freezing

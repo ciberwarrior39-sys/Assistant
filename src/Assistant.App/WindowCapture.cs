@@ -5,6 +5,7 @@ using System.IO;
 using System.Runtime.InteropServices;
 using Assistant.Core.Activity;
 using Assistant.Core.Tools;
+using static Assistant.Core.ReplyLanguage;
 
 namespace Assistant.App;
 
@@ -40,21 +41,22 @@ public sealed class WindowCapture(Exclusions exclusions, IReadOnlyCollection<str
     public WindowShot Capture()
     {
         if (GameMode)
-            return new WindowShot(null, "", "Game mode is on, so I don't look at the screen until the game is closed.");
+            return new WindowShot(null, "", T("Game mode is on, so I don't look at the screen until the game is closed.", "Върви игра, затова няма да гледам екрана, докато не я затвориш."));
         if (lastWindow is not { } target || !IsWindow(target.Window))
-            return new WindowShot(null, "", "I don't know which window you mean. Click the window, then ask me again.");
+            return new WindowShot(null, "", T("I don't know which window you mean. Click the window, then ask me again.", "Не знам кой прозорец имаш предвид. Щракни в него и ме питай пак."));
 
         string name = $"{AppNames.Name(target.App)} - {Shorten(target.Title)}";
         if (exclusions.IsExcluded(target.App, target.Title))
-            return new WindowShot(null, name, "That window is in exclusions.json, so I won't look at it.");
+            return new WindowShot(null, name, T("That window is in exclusions.json, so I won't look at it.", "Този прозорец е в exclusions.json, затова няма да го гледам."));
         if (target.FullscreenGame || Desktop.IsBorderlessFullscreen(target.Window)
             || gameExecutables.Contains(target.App, StringComparer.OrdinalIgnoreCase))
-            return new WindowShot(null, name, "That window fills the whole screen like a game or a video, so I won't look at it. " +
-                                              "If it isn't a game, take it out of fullscreen and ask again.");
+            return new WindowShot(null, name, T("That window fills the whole screen like a game or a video, so I won't look at it. " +
+                                                "If it isn't a game, take it out of fullscreen and ask again.",
+                                                "Този прозорец е на цял екран като игра или видео, затова няма да го гледам. Ако не е игра, извади го от цял екран и ме питай пак."));
         if (IsIconic(target.Window))
-            return new WindowShot(null, name, "That window is minimized. Open it, then ask me again.");
+            return new WindowShot(null, name, T("That window is minimized. Open it, then ask me again.", "Този прозорец е свит в лентата. Отвори го и ме питай пак."));
         if (!GetWindowRect(target.Window, out RECT rect) || rect.Width <= 0 || rect.Height <= 0)
-            return new WindowShot(null, name, "I couldn't capture that window.");
+            return new WindowShot(null, name, T("I couldn't capture that window.", "Не успях да снимам този прозорец."));
 
         using var full = new Bitmap(rect.Width, rect.Height, PixelFormat.Format32bppArgb);
         using (Graphics graphics = Graphics.FromImage(full))
