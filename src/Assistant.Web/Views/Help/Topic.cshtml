@@ -1,0 +1,50 @@
+@model HelpTopic
+@{
+    ViewData["Title"] = T(Model.Title) + " | " + Site.Name;
+    ViewData["Description"] = T(Model.Short);
+    ViewData["Heading"] = T(Model.Title);
+}
+
+<div class="page">
+    <partial name="_Says" model="@T(Model.Short)" />
+
+    <h2>@T("What to try", "Какво да опитате")</h2>
+    @if (Model.Steps.Any(step => step.Settings is not null))
+    {
+        <p>@T("The “Open this in Settings” links work on a Windows PC only.", "Връзките „Отворете в Настройки“ работят само на компютър с Windows.")</p>
+    }
+    <ol class="steps">
+        @foreach (HelpStep step in Model.Steps)
+        {
+            <li>
+                <div>
+                    <p>@T(step.What)</p>
+                    @if (step.Settings is not null)
+                    {
+                        <p><a href="@step.Settings">@T("Open this in Settings", "Отворете в Настройки")</a></p>
+                    }
+                </div>
+            </li>
+        }
+    </ol>
+
+    @if (Model.Slug == "is-this-a-scam")
+    {
+        <h2>@T("If you already paid or gave a code", "Ако вече сте платили или дали код")</h2>
+        <p>@T("Call your bank right away, using the number on your card. Change the passwords you gave away. Keep the messages and report it to the police, in Bulgaria or wherever you live.",
+              "Веднага се обадете на банката си на номера, написан на картата. Сменете паролите, които сте дали. Запазете съобщенията и подайте сигнал в полицията, в България или там, където живеете.")</p>
+    }
+
+    <h2>@T("What the app does about it", "Как помага приложението")</h2>
+    <p>@T(Model.InTheApp)</p>
+    <p><a class="get" href="@Link("download")">@T("Download free for Windows", "Изтеглете безплатно")</a></p>
+
+    <h2>@T("Related problems", "Подобни проблеми")</h2>
+    <ul>
+        @foreach (string slug in Model.Related)
+        {
+            HelpTopic other = HelpTopics.Find(slug)!;
+            <li><a href="@Link("help/" + slug)">@T(other.Title)</a></li>
+        }
+    </ul>
+</div>

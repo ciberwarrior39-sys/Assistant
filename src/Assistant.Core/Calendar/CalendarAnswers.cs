@@ -115,9 +115,9 @@ public static partial class CalendarAnswers
     public static async Task<string> AnswerAsync(CalendarAsk ask, ICalendarSource source, DateTime now, CancellationToken ct)
     {
         if (!source.Connected)
-            return T("No calendar is connected yet. In Settings > Calendar and mail, paste your calendar's private iCal link " +
+            return T($"No calendar is connected yet. In {Ui.Path("Calendar and mail")}, paste your calendar's private iCal link " +
                      "(Google Calendar: Settings > your calendar > \"Secret address in iCal format\").",
-                     "Още няма свързан календар. В Settings > Calendar and mail постави частния iCal линк на календара си " +
+                     $"Още няма свързан календар. В {Ui.Path("Calendar and mail")} постави частния iCal линк на календара си " +
                      "(Google Calendar: Settings > твоя календар > „Secret address in iCal format“).");
         IReadOnlyList<CalendarEvent> events;
         try
@@ -141,8 +141,8 @@ public static partial class CalendarAnswers
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException)
         {
             DiagnosticLog.Info($"Calendar couldn't be fetched ({ex.GetType().Name})"); // never the link: it is a key to the calendar
-            return T("I couldn't fetch your calendar just now. Check the internet connection and the link in Settings > Calendar and mail.",
-                     "Не успях да изтегля календара ти. Провери интернет връзката и линка в Settings > Calendar and mail.");
+            return T($"I couldn't fetch your calendar just now. Check the internet connection and the link in {Ui.Path("Calendar and mail")}.",
+                     $"Не успях да изтегля календара ти. Провери интернет връзката и линка в {Ui.Path("Calendar and mail")}.");
         }
         DiagnosticLog.Info($"Calendar: {events.Count} event(s) in the days asked about");
 

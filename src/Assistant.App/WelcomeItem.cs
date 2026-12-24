@@ -1,3 +1,5 @@
+using Assistant.Core;
+
 namespace Assistant.App;
 
 /// <summary>
@@ -12,19 +14,19 @@ public sealed class WelcomeItem
     public IReadOnlyList<Suggestion> Suggestions { get; } =
     [
         new(TroubleLabel.Text, TroubleLabel.Request, Send: true),
-        new("Find a file", "find my ", Send: false),
-        new("What did I do today?", "what did I do today?", Send: true),
-        new("Set a timer", "set a timer for ", Send: false),
-        new("My to-do list", "my list", Send: true),
-        new("Help with selected text", null, Send: false),
+        new(Ui.T("Find a file", "Намери файл"), Ui.T("find my ", "намери ми "), Send: false),
+        new(Ui.T("What did I do today?", "Какво правих днес?"), Ui.T("what did I do today?", "какво правих днес?"), Send: true),
+        new(Ui.T("Set a timer", "Пусни таймер"), Ui.T("set a timer for ", "пусни таймер за "), Send: false),
+        new(Ui.T("My to-do list", "Моите задачи"), Ui.T("my list", "моите задачи"), Send: true),
+        new(Ui.T("Help with selected text", "Помощ с маркиран текст"), null, Send: false),
     ];
 }
 
-/// <summary>The "Something's wrong" button: in Bulgarian when Windows is, so the answer to it is too.</summary>
+/// <summary>The "Something's wrong" button: in the interface's language, so the answer to it is too.</summary>
 public static class TroubleLabel
 {
-    /// <summary>What it says without being asked follows Windows' language too.</summary>
-    public static readonly bool Bulgarian = System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "bg";
+    /// <summary>What it says without being asked follows the interface's language too.</summary>
+    public static bool Bulgarian => Ui.Bulgarian;
 
     public static string Text => Bulgarian ? "Нещо не е наред" : "Something's wrong";
     public static string Request => Bulgarian ? "нещо не е наред" : "something's wrong";

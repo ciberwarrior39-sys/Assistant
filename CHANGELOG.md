@@ -4,6 +4,12 @@ The newest version is first. The app shows this in Settings > What's new, and ea
 Each version starts with a line "## <version> (<month> <year>)", and each change is one line starting with "- ".
 The first three lines of a version are the highlights shown after an update.
 
+## 0.9.7 (December 2026)
+- **Full check-up:** "check my whole PC" (or „провери целия компютър“, or the last button under Something's wrong) looks at the hardware, Windows, security, apps that are too heavy for this PC and newer app versions (through winget, with Update buttons), and runs Microsoft Defender's quick scan, which you can skip. The local model gives its opinion (never the cloud), and everything is in a report window with "Copy the report".
+- **In Bulgarian:** the windows, setup, menus, tray and notes. Settings > Features > Language: same as Windows, English or Български (applies after a restart), also chosen on the first setup page. Answers still follow the language of your message, and this list of changes stays in English.
+- **Weekly look:** once a week it quietly checks this PC, on the PC only, and speaks up only when something needs attention. The switch is in Settings > Features.
+- **Fixes:** „какво значи тази грешка?“ now looks at the window, and "remind me at 3" said in the afternoon means 15:00, not 03:00.
+
 ## 0.9.6 (December 2026)
 - **Something's wrong:** a wrench at the top of the chat (also in the tray menu) lists everyday problems as buttons: an app is stuck, the PC is slow, it crashed or restarted, no internet, no sound, others can't hear or see you, can't print, can't delete a file, an update failed, or a possible scam. Each is checked on your PC and answered in plain words, with the fixes as buttons.
 - **Stuck apps and crashes:** the assistant tells you when an app has been stuck for a while and offers to wait or close it, and explains why the PC restarted or an app crashed: an update, a blue screen (what its code means), a power cut, heat or an empty battery.

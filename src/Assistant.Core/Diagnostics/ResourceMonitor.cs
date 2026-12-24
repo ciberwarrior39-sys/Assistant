@@ -8,6 +8,10 @@ namespace Assistant.Core.Diagnostics;
 public sealed record ResourceUsage(string Part, double MemoryMb, double CpuPercent, string Note)
 {
     public bool Running => MemoryMb > 0;
+
+    // What Settings shows with a Bulgarian interface; Part and Note stay English for the log.
+    public string PartInBulgarian { get; init; } = Part;
+    public string NoteInBulgarian { get; init; } = Note;
 }
 
 /// <summary>
@@ -35,12 +39,25 @@ public sealed class ResourceMonitor(HttpClient ollama)
         // Forget processes that ended, so the list doesn't grow.
         foreach (int gone in previous.Keys.Where(id => !seen.Contains(id)).ToList()) previous.Remove(gone);
 
+        (string model, string modelBg) = ollamaMb > 0 ? await LoadedModelAsync(ct) : ("not running", "не работи");
         return
         [
-            new("Assistant", appMb, appCpu, speechModelLoaded ? "speech model loaded" : "speech model not loaded"),
-            new("Local model (Ollama)", ollamaMb, ollamaCpu, ollamaMb > 0 ? await LoadedModelAsync(ct) : "not running"),
-            new("Natural voice (Piper)", piperMb, piperCpu, piperMb > 0 ? "speaking" : "only runs while speaking"),
-            new("File search (Everything)", everythingMb, everythingCpu, everythingMb > 0 ? "" : "not running"),
+            new("Assistant", appMb, appCpu, speechModelLoaded ? "speech model loaded" : "speech model not loaded")
+            {
+                PartInBulgarian = "Асистент",
+                NoteInBulgarian = speechModelLoaded ? "моделът за реч е зареден" : "моделът за реч не е зареден",
+            },
+            new("Local model (Ollama)", ollamaMb, ollamaCpu, model) { PartInBulgarian = "Локален модел (Ollama)", NoteInBulgarian = modelBg },
+            new("Natural voice (Piper)", piperMb, piperCpu, piperMb > 0 ? "speaking" : "only runs while speaking")
+            {
+                PartInBulgarian = "Естествен глас (Piper)",
+                NoteInBulgarian = piperMb > 0 ? "говори" : "работи само докато говори",
+            },
+            new("File search (Everything)", everythingMb, everythingCpu, everythingMb > 0 ? "" : "not running")
+            {
+                PartInBulgarian = "Търсене на файлове (Everything)",
+                NoteInBulgarian = everythingMb > 0 ? "" : "не работи",
+            },
         ];
     }
 
@@ -79,28 +96,30 @@ public sealed class ResourceMonitor(HttpClient ollama)
     }
 
     // Ollama's own list of models in memory: name, size, and how much of it is on the graphics card.
-    async Task<string> LoadedModelAsync(CancellationToken ct)
+    async Task<(string English, string Bulgarian)> LoadedModelAsync(CancellationToken ct)
     {
         try
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
             timeout.CancelAfter(TimeSpan.FromSeconds(2));
             using HttpResponseMessage response = await ollama.GetAsync("api/ps", timeout.Token);
-            if (!response.IsSuccessStatusCode) return "running";
+            if (!response.IsSuccessStatusCode) return ("running", "работи");
             using JsonDocument json = JsonDocument.Parse(await response.Content.ReadAsStringAsync(timeout.Token));
             if (!json.RootElement.TryGetProperty("models", out JsonElement models) || models.GetArrayLength() == 0)
-                return "no model in memory";
+                return ("no model in memory", "няма модел в паметта");
 
             JsonElement model = models[0];
             string name = model.TryGetProperty("name", out JsonElement n) ? n.GetString() ?? "model" : "model";
             double size = model.TryGetProperty("size", out JsonElement s) && s.TryGetInt64(out long bytes) ? bytes / 1e9 : 0;
             double vram = model.TryGetProperty("size_vram", out JsonElement v) && v.TryGetInt64(out long onCard) ? onCard / 1e9 : 0;
-            string where = vram <= 0 ? "on the processor" : vram >= size * 0.95 ? "on the graphics card" : $"{vram:0.0} GB on the graphics card";
-            return $"{name} loaded, {size:0.0} GB {where}";
+            (string where, string whereBg) = vram <= 0 ? ("on the processor", "на процесора")
+                : vram >= size * 0.95 ? ("on the graphics card", "на видеокартата")
+                : ($"{vram:0.0} GB on the graphics card", $"от тях {vram:0.0} GB на видеокартата");
+            return ($"{name} loaded, {size:0.0} GB {where}", $"зареден е {name}, {size:0.0} GB {whereBg}");
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException or InvalidOperationException)
         {
-            return "running";
+            return ("running", "работи");
         }
     }
 }

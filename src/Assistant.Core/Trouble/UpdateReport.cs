@@ -7,6 +7,9 @@ namespace Assistant.Core.Trouble;
 /// <summary>One line of Windows Update's history. Result and Operation are the Update Agent's numbers (2 succeeded, 4 failed; 1 install).</summary>
 public sealed record UpdateEntry(string Id, string Title, DateTime When, int Result, int HResult, int Operation = 1);
 
+/// <summary>A Windows update that keeps failing, and how often it was tried.</summary>
+public sealed record FailingUpdate(string Title, int Times);
+
 /// <summary>How a program's installation ended, from Windows Installer's event 1033.</summary>
 public sealed record InstallEvent(string Product, DateTime When, int Status);
 
@@ -64,20 +67,29 @@ public static partial class UpdateReport
         };
     }
 
+    // Newest entry per update decides: a later success means an earlier failure no longer matters.
+    static List<(string Title, UpdateEntry Last, int Times, bool Fixed)> Failures(IEnumerable<UpdateEntry> entries, DateTime now)
+    {
+        List<UpdateEntry> history = entries.Where(entry => entry.Operation == 1).OrderByDescending(entry => entry.When).ToList();
+        return history.Where(entry => now - entry.When <= Recent && entry.Result is 4 or 5)
+            .GroupBy(entry => CleanTitle(entry.Title), StringComparer.OrdinalIgnoreCase)
+            .Select(group => (Title: group.Key, Last: group.First(), Times: group.Count(),
+                Fixed: history.Any(other => other.Result is 2 or 3 && other.When > group.First().When
+                    && (other.Id == group.First().Id || Family(other.Title).Equals(Family(group.Key), StringComparison.OrdinalIgnoreCase)))))
+            .ToList();
+    }
+
+    /// <summary>The updates that failed in the last 30 days and haven't gone in since. Not Defender's: new ones come several times a day.</summary>
+    public static IReadOnlyList<FailingUpdate> StillFailing(IEnumerable<UpdateEntry> history, DateTime now) =>
+        Failures(history, now).Where(update => !update.Fixed && !IsDefender(update.Title)).Select(update => new FailingUpdate(update.Title, update.Times)).ToList();
+
     public static ActionReply Reply(UpdateFacts facts, DateTime now, bool bg, Func<string, ErrorAdvice?>? find = null)
     {
         find ??= ErrorCodes.Find;
         var lines = new List<string>();
         var codes = new List<string>();
 
-        // Newest entry per update decides: a later success means an earlier failure no longer matters.
-        List<UpdateEntry> history = (facts.History ?? []).Where(entry => entry.Operation == 1).OrderByDescending(entry => entry.When).ToList();
-        var updates = history.Where(entry => now - entry.When <= Recent && entry.Result is 4 or 5)
-            .GroupBy(entry => CleanTitle(entry.Title), StringComparer.OrdinalIgnoreCase)
-            .Select(group => (Title: group.Key, Last: group.First(), Times: group.Count(),
-                Fixed: history.Any(other => other.Result is 2 or 3 && other.When > group.First().When
-                    && (other.Id == group.First().Id || Family(other.Title).Equals(Family(group.Key), StringComparison.OrdinalIgnoreCase)))))
-            .ToList();
+        List<(string Title, UpdateEntry Last, int Times, bool Fixed)> updates = Failures(facts.History ?? [], now);
         var failed = updates.Where(update => !update.Fixed && !IsDefender(update.Title)).ToList();
         var fine = updates.Where(update => update.Fixed && !IsDefender(update.Title)).ToList();
 

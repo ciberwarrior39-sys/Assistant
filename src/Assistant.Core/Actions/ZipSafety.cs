@@ -45,7 +45,7 @@ public static class ZipSafety
         // A "zip bomb": a small file that unpacks into enough to fill the disk.
         if (size > 10 * Gb || (size > Gb && size > 100 * Math.Max(packed, 1)))
             return new Report(T($"it would unpack to {size / (double)Gb:0.#} GB from {Math.Max(packed, 1) / (1024.0 * 1024):0.#} MB, a trick (a \"zip bomb\") that fills the disk",
-                                $"от {Math.Max(packed, 1) / (1024.0 * 1024):0.#} МБ ще се разархивира до {size / (double)Gb:0.#} ГБ: трик („zip бомба“), който пълни диска"), [], []);
+                                $"от {Math.Max(packed, 1) / (1024.0 * 1024):0.#} MB ще се разархивира до {size / (double)Gb:0.#} GB: трик („zip бомба“), който пълни диска"), [], []);
         return new Report(null, programs, disguised);
     }
 

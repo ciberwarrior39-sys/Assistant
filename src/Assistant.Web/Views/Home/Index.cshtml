@@ -1,0 +1,78 @@
+@model HelpTopic[]
+@{
+    ViewData["Title"] = T("Something wrong with your PC? Ask the blob", "Нещо с компютъра? Попитайте топчето") + " | " + Site.Name;
+    ViewData["Description"] = T("A free helper for Windows that checks what's wrong with your PC, explains it in plain words and offers the fix as a button.",
+        "Безплатен помощник за Windows, който проверява какво не е наред с компютъра, обяснява го с прости думи и предлага решението с един бутон.");
+    ViewData["Body"] = "home";
+    (string Say, string Do)[] examples =
+    [
+        (T("Where's my CV?", "Къде ми е CV-то?"), T("Finds it, even if you only remember roughly what it's called.", "Намира го, дори да помните само горе-долу как се казва.")),
+        (T("Can't delete this file", "Не мога да изтрия този файл"), T("Tells you which program has it open, and offers to close it.", "Казва коя програма го държи отворен и предлага да я затвори.")),
+        (T("What does 0x80070005 mean?", "Какво значи 0x80070005?"), T("Explains the code in a sentence, then what to try.", "Обяснява кода с едно изречение, после какво да опитате.")),
+        (T("Is this a scam?", "Това измама ли е?"), T("Reads the message you paste and points out what looks wrong with it.", "Прочита съобщението, което поставите, и посочва какво в него е съмнително.")),
+        (T("Remind me to call the dentist at 3pm", "Напомни ми в 15:00 да се обадя на зъболекаря"), T("Reminds you on time, and keeps your notes, to-dos and timers too.", "Напомня ви навреме. Пази и бележките, задачите и таймерите ви.")),
+        (T("Where do I click to print?", "Къде е бутонът за запазване?"), T("Looks at the window you're in and draws a ring around the right button.", "Поглежда прозореца, в който сте, и огражда правилния бутон.")),
+    ];
+}
+
+<section class="hero" data-hero>
+    <div class="pitch">
+        <h1>@T("Something wrong with your PC? Ask me.", "Нещо с компютъра? Попитайте мен.")</h1>
+        <p>@T("I live on your Windows desktop. I check what's wrong, explain it in plain words and offer the fix as a button.",
+              "Живея на работния ви плот в Windows. Проверявам какво не е наред, обяснявам го с прости думи и предлагам решението с един бутон.")</p>
+        <a class="get" href="@Link("download")">@T("Download free for Windows", "Изтеглете безплатно")</a>
+        <p class="note">@T("Windows 10 and 11", "Windows 10 и 11")<span data-version hidden>, @T("version", "версия") <span></span></span></p>
+    </div>
+    <div class="bubble ask" data-ask aria-live="polite">
+        <p data-question>@T("Try it here. What's going on?", "Пробвайте тук. Какво се случи?")</p>
+        <div class="choices">
+            @foreach (HelpTopic topic in Model)
+            {
+                <a class="choice" href="@Link("help/" + topic.Slug)" data-short="@T(topic.Short)">@T(topic.Button)</a>
+            }
+        </div>
+        <div class="answer" hidden>
+            <p data-short></p>
+            <a class="choice" data-more>@T("What to do about it", "Какво да направите")</a>
+            <button class="choice plain" type="button" data-back>@T("Something else", "Нещо друго")</button>
+        </div>
+    </div>
+    <div class="peek"><partial name="_Blob" model="@("giant")" /></div>
+</section>
+
+<section class="wide phrases">
+    <h2>@T("Say it the way you'd say it to a friend", "Кажете го, както бихте го казали на приятел")</h2>
+    <dl>
+        @foreach ((string say, string does) in examples)
+        {
+            <div><dt>@(Bg ? $"„{say}“" : $"“{say}”")</dt><dd>@does</dd></div>
+        }
+    </dl>
+    <p>@T("Type it or say it out loud, in English or Bulgarian.", "Напишете го или го кажете на глас, на български или английски.")
+       <a href="@Link("features")">@T("Everything it can do", "Всичко, което може")</a></p>
+</section>
+
+<section class="night">
+    <div class="wide">
+        <partial name="_Blob" model="@("sleepy")" />
+        <div>
+            <h2>@T("Your things stay on your PC", "Вашите неща остават на вашия компютър")</h2>
+            <p>@T("Your files, screen and notes stay on your PC unless you approve sending something. It looks at your screen only when you ask, and never saves the picture. It notes which apps and windows you use for 7 days, on your PC only, and you can turn that off.",
+                  "Файловете, екранът и бележките ви остават на компютъра, освен ако сами не одобрите нещо да се изпрати. Поглежда екрана само когато поискате и никога не запазва снимката. Отбелязва кои програми и прозорци ползвате: пази го 7 дни, само на компютъра ви, и можете да го изключите.")</p>
+            <p>@T("You can turn on a free online chat for smarter conversation. It gets the chat, the date and time, and the preferences you asked it to remember. For factual questions, search words also go to Wikipedia.",
+                  "По желание можете да включите безплатен онлайн чат за по-умен разговор. Той получава разговора, датата и часа и предпочитанията, които сте помолили да запомни. При въпроси за факти думите за търсене отиват и в Уикипедия.")
+               <a href="@Link("privacy")">@T("The whole privacy policy", "Цялата политика за поверителност")</a></p>
+        </div>
+    </div>
+</section>
+
+<section class="wide last">
+    <div class="trio">
+        <partial name="_Blob" model="@("")" />
+        <partial name="_Robot" />
+        <partial name="_Cat" />
+    </div>
+    <h2>@T("Pick who lives on your desktop", "Изберете кой да живее на работния ви плот")</h2>
+    <p>@T("The blob, the robot, the cat, or a character you make from your own GIFs.", "Топчето, роботът, котката или герой, направен от ваши GIF файлове.")</p>
+    <a class="get" href="@Link("download")">@T("Download free for Windows", "Изтеглете безплатно")</a>
+</section>

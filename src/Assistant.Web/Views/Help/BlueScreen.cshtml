@@ -1,0 +1,22 @@
+@model StopCode
+@{
+    string code = $"0x{Model.Code:X8}";
+    ViewData["Title"] = T($"{code} {Model.Name} blue screen: what to try", $"Син екран {code} {Model.Name}: какво да опитате") + " | " + Site.Name;
+    ViewData["Description"] = T(Model.Meaning, Polite.Say(Model.MeaningBg));
+    ViewData["Heading"] = T($"Blue screen {code}", $"Син екран {code}");
+    ViewData["Mood"] = "confused";
+}
+
+<div class="page">
+    <partial name="_Says" model="@T(Model.Meaning, Polite.Say(Model.MeaningBg))" />
+
+    <p><code>@Model.Name</code></p>
+    <p>@T("A blue screen means Windows hit a serious error and stopped to protect the PC.",
+          "Син екран значи, че Windows е попаднал на сериозна грешка и е спрял, за да предпази компютъра.")</p>
+
+    <h2>@T("What to try", "Какво да опитате")</h2>
+    <p>@T(Model.Step, Polite.Say(Model.StepBg))</p>
+
+    <p><a href="@Link("help/crash-or-restart")">@T("Why did my PC restart by itself?", "Защо компютърът ми се рестартира сам?")</a></p>
+    <p><a href="@Link("help")">@T("Look up another code", "Потърсете друг код")</a></p>
+</div>

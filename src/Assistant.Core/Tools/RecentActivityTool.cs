@@ -43,8 +43,8 @@ public sealed class RecentActivityTool(ActivityTracker tracker, Func<string>? cu
         if (!tracker.Enabled)
             return Task.FromResult(new ToolOutcome("Activity logging is turned off (activityLogging in config.json). Tell the user.")
             {
-                Reply = T("The activity log is turned off, so I don't know. You can turn it on in Settings > Features.",
-                          "Дневникът на активността е изключен, затова не знам. Можеш да го включиш от Settings > Features."),
+                Reply = T($"The activity log is turned off, so I don't know. You can turn it on in {Ui.Path("Features")}.",
+                          $"Дневникът на активността е изключен, затова не знам. Можеш да го включиш от {Ui.Path("Features")}."),
             });
 
         string period = arguments.ValueKind == JsonValueKind.Object

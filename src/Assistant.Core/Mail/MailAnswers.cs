@@ -176,9 +176,9 @@ public static partial class MailAnswers
     public static async Task<string> AnswerAsync(MailAsk ask, IMailbox mailbox, DateTime now, CancellationToken ct)
     {
         if (!mailbox.Connected)
-            return T("No mailbox is connected yet. In Settings > Calendar and mail, add one with your address and an app password " +
+            return T($"No mailbox is connected yet. In {Ui.Path("Calendar and mail")}, add one with your address and an app password " +
                      "(for Gmail: Google Account > Security > 2-Step Verification > App passwords).",
-                     "Още няма свързана пощенска кутия. В Settings > Calendar and mail добави такава с адреса си и парола за приложения " +
+                     $"Още няма свързана пощенска кутия. В {Ui.Path("Calendar and mail")} добави такава с адреса си и парола за приложения " +
                      "(за Gmail: Google Account > Security > 2-Step Verification > App passwords).");
         string account = AccountFor(ask.Account, mailbox.Accounts);
         bool several = account.Length == 0 && mailbox.Accounts.Count > 1;
@@ -260,15 +260,15 @@ public static partial class MailAnswers
         var text = new StringBuilder();
         if (refused.Count > 0)
             text.Append(T($"The mail server refused the sign-in for {string.Join(" and ", refused)}. It needs an app password, not your normal one " +
-                          "(for Gmail: Google Account > Security > 2-Step Verification > App passwords). Check it in Settings > Calendar and mail.",
+                          $"(for Gmail: Google Account > Security > 2-Step Verification > App passwords). Check it in {Ui.Path("Calendar and mail")}.",
                           $"Пощенският сървър отказа входа за {string.Join(" и ", refused)}. Трябва парола за приложения, а не обикновената ти " +
-                          "(за Gmail: Google Account > Security > 2-Step Verification > App passwords). Провери я в Settings > Calendar and mail."));
+                          $"(за Gmail: Google Account > Security > 2-Step Verification > App passwords). Провери я в {Ui.Path("Calendar and mail")}."));
         if (silent.Count > 0)
             text.Append((text.Length > 0 ? " " : "") +
                         T($"I couldn't reach {string.Join(" and ", silent)} just now. Check the internet connection " +
-                          "and the server name in Settings > Calendar and mail.",
+                          $"and the server name in {Ui.Path("Calendar and mail")}.",
                           $"Не успях да се свържа с {string.Join(" и ", silent)}. Провери интернет връзката " +
-                          "и името на сървъра в Settings > Calendar and mail."));
+                          $"и името на сървъра в {Ui.Path("Calendar and mail")}."));
         return text.ToString();
     }
 

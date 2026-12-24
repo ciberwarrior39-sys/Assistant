@@ -107,6 +107,13 @@ action | Make a backup for my CV in the desctop.
 action | copy report.docx to the USB
 action | back up my files to the usb
 
+# Full check-up
+action | check my whole PC
+action | run a full diagnostic
+action | is my computer healthy?
+action | провери целия компютър
+action | всичко наред ли е с компютъра ми?
+
 # Internet check-up
 action | why is my internet slow?
 action | my wifi keeps dropping
@@ -131,6 +138,17 @@ tool:search_files | open the file report.docx
 tool:get_recent_activity | what did I do today?
 tool:get_recent_activity | how long did I spend in Unity today?
 tool:look_at_screen | what does this error mean?
+tool:look_at_screen | какво значи тази грешка?
+tool:look_at_screen | какво означава тази грешка
+tool:look_at_screen | какво означава това съобщение?
+tool:look_at_screen | каква е тази грешка?
+tool:look_at_screen | какво пише тук?
+tool:look_at_screen | погледни екрана
+tool:look_at_screen | виж екрана ми
+tool:look_at_screen | какво има на екрана ми?
+action | какво значи грешка 0x80070005?
+cloud+lookup | какво значи синергия?
+cloud | какво означава това изречение: Който рано става, бог му дава.
 tool:remember | remember that my dentist is on Friday
 tool:forget | forget that I love playing Hollow Knight
 tool:recall | where's my CV?

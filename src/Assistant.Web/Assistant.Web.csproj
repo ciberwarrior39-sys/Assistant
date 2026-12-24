@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <!-- The website: ASP.NET Core MVC, saved as plain pages by its export option (see Export.cs and the README).
+       Not published anywhere yet; the download page in docs/ stays the live one until 1.0.0. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>Assistant.Web</RootNamespace>
+  </PropertyGroup>
+
+  <!-- The app's own texts, so the site and the app never disagree. Assistant.Core itself is Windows-only. -->
+  <ItemGroup>
+    <Compile Include="..\Assistant.Core\Trouble\ErrorCodes.cs" Link="App\ErrorCodes.cs" />
+    <Compile Include="..\Assistant.Core\Trouble\StopCodes.cs" Link="App\StopCodes.cs" />
+    <None Include="..\..\CHANGELOG.md" Link="content\CHANGELOG.md" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\docs\privacy.html" Link="content\privacy.html" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\docs\code-signing.html" Link="content\code-signing.html" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

@@ -579,8 +579,8 @@ public static class BackupEngine
     public static string Size(long bytes, bool? inBulgarian = null)
     {
         bool bg = inBulgarian ?? Bulgarian;
-        return bytes >= 1L << 30 ? $"{bytes / (double)(1L << 30):0.0} {(bg ? "ГБ" : "GB")}"
-             : bytes >= 1L << 20 ? $"{bytes / (double)(1L << 20):0} {(bg ? "МБ" : "MB")}" : $"{Math.Max(0, bytes) / 1024.0:0} {(bg ? "КБ" : "KB")}";
+        return bytes >= 1L << 30 ? $"{bytes / (double)(1L << 30):0.0} {(bg ? "GB" : "GB")}"
+             : bytes >= 1L << 20 ? $"{bytes / (double)(1L << 20):0} {(bg ? "MB" : "MB")}" : $"{Math.Max(0, bytes) / 1024.0:0} {(bg ? "КБ" : "KB")}";
     }
 }
 

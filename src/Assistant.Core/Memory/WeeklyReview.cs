@@ -67,8 +67,8 @@ public static class WeeklyReview
             .Where(app => app.Seconds >= HeavyUse.TotalSeconds && app.Days >= MinDays)
             .OrderByDescending(app => app.Seconds)
             .Take(2)
-            .Select(app => (new ReviewCandidate($"Uses {app.Name} a lot",
-                                                $"{Hours(app.Seconds)} on {app.Days} of the last 7 days",
+            .Select(app => (new ReviewCandidate(Ui.T($"Uses {app.Name} a lot", $"Често ползва {app.Name}"),
+                                                Ui.T($"{Hours(app.Seconds)} on {app.Days} of the last 7 days", $"{Hours(app.Seconds)} в {app.Days} от последните 7 дни"),
                                                 MemoryKind.AboutMe),
                             app.Seconds));
 
@@ -84,8 +84,8 @@ public static class WeeklyReview
             .Where(project => project.Seconds >= ProjectTime.TotalSeconds && project.Days >= 2)
             .OrderByDescending(project => project.Seconds)
             .Take(2)
-            .Select(project => (new ReviewCandidate($"Works on a project called \"{project.Name}\"",
-                                                    $"{Hours(project.Seconds)} in {project.App} on {project.Days} days",
+            .Select(project => (new ReviewCandidate(Ui.T($"Works on a project called \"{project.Name}\"", $"Работи по проект „{project.Name}“"),
+                                                    Ui.T($"{Hours(project.Seconds)} in {project.App} on {project.Days} days", $"{Hours(project.Seconds)} в {project.App} за {project.Days} дни"),
                                                     MemoryKind.AboutMe),
                                 project.Seconds * 1.5)); // a named project says more than an app
 
@@ -97,7 +97,7 @@ public static class WeeklyReview
                          .Distinct()
                          .Count();
         if (nights < MinDays) return null;
-        return (new ReviewCandidate("Often works late, after 11 pm", $"on {nights} of the last 7 nights", MemoryKind.AboutMe),
+        return (new ReviewCandidate(Ui.T("Often works late, after 11 pm", "Често работи до късно, след 23 ч."), Ui.T($"on {nights} of the last 7 nights", $"{nights} от последните 7 нощи"), MemoryKind.AboutMe),
                 nights * 3600.0);
     }
 
@@ -117,8 +117,8 @@ public static class WeeklyReview
 
         TimeSpan median = starts[starts.Count / 2];
         var rounded = TimeSpan.FromMinutes(Math.Round(median.TotalMinutes / 30) * 30);
-        return (new ReviewCandidate($"Usually starts on the computer around {rounded:hh\\:mm}",
-                                    $"first activity on {starts.Count} days",
+        return (new ReviewCandidate(Ui.T($"Usually starts on the computer around {rounded:hh\\:mm}", $"Обикновено сяда на компютъра около {rounded:hh\\:mm}"),
+                                    Ui.T($"first activity on {starts.Count} days", $"първа активност в {starts.Count} дни"),
                                     MemoryKind.AboutMe),
                 starts.Count * 1800.0);
     }
@@ -151,5 +151,7 @@ public static class WeeklyReview
 
     static string Friendly(string exe) => AppNames.Name(exe);
 
-    static string Hours(double seconds) => seconds >= 3600 * 1.5 ? $"about {Math.Round(seconds / 3600)} h" : $"about {Math.Round(seconds / 60)} min";
+    static string Hours(double seconds) => seconds >= 3600 * 1.5
+        ? Ui.T($"about {Math.Round(seconds / 3600)} h", $"около {Math.Round(seconds / 3600)} ч")
+        : Ui.T($"about {Math.Round(seconds / 60)} min", $"около {Math.Round(seconds / 60)} мин");
 }

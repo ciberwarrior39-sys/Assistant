@@ -1,0 +1,37 @@
+@{
+    string path = Context.Request.Path.Value!.TrimEnd('/') + "/";
+    string other = (Bg ? "/en" : "/bg") + path[3..];
+    string Here(string page) => path.StartsWith(Link(page)) ? "page" : "false";
+}
+<!doctype html>
+<html lang="@Lang">
+<head>
+    <partial name="_Head">
+</head>
+<body class="@ViewData["Body"]">
+    <a class="skip" href="#main">@T("Skip to the page", "Към съдържанието")</a>
+    <header class="top">
+        <a class="brand" href="@Link()"><img src="/favicon.png" alt="" width="34" height="34">@Site.Name</a>
+        <nav aria-label="@T("Main", "Основно")">
+            <a href="@Link("help")" aria-current="@Here("help")">@T("Help", "Помощ")</a>
+            <a href="@Link("features")" aria-current="@Here("features")">@T("What it does", "Какво може")</a>
+            <a href="@Link("whats-new")" aria-current="@Here("whats-new")">@T("What's new", "Новости")</a>
+        </nav>
+        <a class="lang" href="@other" hreflang="@(Bg ? "en" : "bg")" lang="@(Bg ? "en" : "bg")" data-lang="@(Bg ? "en" : "bg")">@(Bg ? "English" : "Български")</a>
+        <a class="get small" href="@Link("download")">@T("Download", "Изтегляне")</a>
+    </header>
+    <main id="main">
+        @RenderBody()
+    </main>
+    <footer>
+        <p>@T("Free and open source. No accounts, no ads, no tracking.", "Безплатен и с отворен код. Без акаунти, без реклами, без проследяване.")</p>
+        <nav aria-label="@T("More", "Още")">
+            <a href="@Link("privacy")">@T("Privacy", "Поверителност")</a>
+            <a href="@Link("code-signing")">@T("Code signing", "Подписване на кода")</a>
+            <a href="@Site.Repo">@T("Source code", "Изходен код")</a>
+            <a href="@Site.FeedbackForm">@T("Send feedback", "Изпратете мнение")</a>
+        </nav>
+    </footer>
+    <script src="/site.js"></script>
+</body>
+</html>

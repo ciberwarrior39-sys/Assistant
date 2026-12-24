@@ -33,6 +33,7 @@ public sealed partial class WindowsActions(
     Action<bool> showAssistant,
     Func<IntPtr> ownWindow,
     Backups backups,
+    Health.HealthCheck health,
     IFileSearch files,
     FileChangeLog changeLog,
     Func<bool> askBeforeFileChanges,
@@ -81,6 +82,9 @@ public sealed partial class WindowsActions(
                 PcCheckUp { Kind: CheckUpKind.Speed } check => await CheckUp.SpeedAsync(gameMode(), check.Bulgarian, ct),
                 PcCheckUp { Kind: CheckUpKind.Space } check => await CheckUp.SpaceAsync(check.Bulgarian, ct),
                 PcCheckUp { Kind: CheckUpKind.Internet } check => await InternetCheck.CheckAsync(check.Bulgarian, ct),
+                PcCheckUp { Kind: CheckUpKind.Full } check => health.Start(check.Bulgarian),
+                ShowHealthReport show => health.Show(show.Bulgarian),
+                UpdateApp update => await Health.SoftwareProbe.UpdateAppAsync(update, ct),
                 FlushDns flush => await InternetCheck.FlushDnsAsync(flush.Bulgarian, ct),
                 SpeedTest test => await InternetCheck.SpeedTestAsync(test.Bulgarian, ct),
                 OpenWebPage page => OpenSite(page.Url, page.Bulgarian),
@@ -124,7 +128,8 @@ public sealed partial class WindowsActions(
     static bool InBulgarian(ActionIntent intent) => intent is TroubleIntent { Bulgarian: true } or VolumeChange { Bulgarian: true }
         or PowerOff { Bulgarian: true } or CancelPowerOff { Bulgarian: true } or PcCheckUp { Bulgarian: true } or CloseApp { Bulgarian: true }
         or StartupApp { Bulgarian: true } or CleanUp { Bulgarian: true } or EmptyRecycleBin { Bulgarian: true }
-        or FlushDns { Bulgarian: true } or SpeedTest { Bulgarian: true } or OpenWebPage { Bulgarian: true } or OpenSettings { Bulgarian: true };
+        or FlushDns { Bulgarian: true } or SpeedTest { Bulgarian: true } or OpenWebPage { Bulgarian: true } or OpenSettings { Bulgarian: true }
+        or UpdateApp { Bulgarian: true } or ShowHealthReport { Bulgarian: true };
 
     // ---- Open ----------------------------------------------------------------------------------------------------
 

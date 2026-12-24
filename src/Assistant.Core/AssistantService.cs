@@ -247,19 +247,19 @@ public sealed partial class AssistantService
     const int MaxPickedConversations = 2;  // earlier-conversation notes added to the local prompt
     const int MaxPickedConversationChars = 400;
 
-    static string NotConnected => T("Cloud chat isn't connected. Settings > Privacy and cloud can connect it.",
-                                    "Облачният чат не е свързан. Можеш да го свържеш от настройките (Settings > Privacy and cloud).");
+    static string NotConnected => T($"Cloud chat isn't connected. {Ui.Path("Privacy and cloud")} can connect it.",
+                                    $"Облачният чат не е свързан. Можеш да го свържеш от настройките ({Ui.Path("Privacy and cloud")}).");
 
     static string CloudQuiet => T("The cloud chat isn't answering right now (the free quota may be used up). Try again in a minute.",
                                   "Облачният чат не отговаря в момента (може безплатният лимит да е свършил). Опитай пак след минута.");
 
-    const string LiteHelpBg = "В режим Lite изпълнявам преки молби: „намери CV-то ми“, „какво правих днес?“, „какво знаеш за мен?“, „запомни, че …“, „хвърли монета“ или " +
-                              "„сложи таймер за 5 минути“. За разговори свържи безплатния облачен чат от настройките (Settings > Privacy and cloud).";
+    static string LiteHelpBg => "В режим Lite изпълнявам преки молби: „намери CV-то ми“, „какво правих днес?“, „какво знаеш за мен?“, „запомни, че …“, „хвърли монета“ или " +
+                              $"„сложи таймер за 5 минути“. За разговори свържи безплатния облачен чат от настройките ({Ui.Path("Privacy and cloud")}).";
 
-    const string LiteHelp = """
+    static string LiteHelp => $"""
         In Lite mode I answer direct requests: "find my CV", "documents I edited today", "what did I do today?",
         "what's my name?", "remember that ...", "flip a coin" or "set a timer for 5 minutes".
-        For conversation, connect the free cloud chat in Settings > Privacy and cloud.
+        For conversation, connect the free cloud chat in {Ui.Path("Privacy and cloud")}.
         """;
 
     public AssistantService(ILlmProvider llm, IEnumerable<ITool> tools, CloudChat? cloud = null, MemoryStore? memory = null,

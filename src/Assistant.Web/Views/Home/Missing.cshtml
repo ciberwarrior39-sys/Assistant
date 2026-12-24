@@ -1,0 +1,12 @@
+@{ Layout = null; ViewData["Title"] = "404 | " + Site.Name; }
+<!doctype html>
+<html lang="en">
+<head><partial name="_Head"></head>
+<body class="choose">
+    <partial name="_Blob" model="@("confused")" />
+    <h1>Hmm? There's no page here.</h1>
+    <p>The address may be mistyped, or the page has moved.</p>
+    <p lang="bg">Тук няма страница. Може адресът да е сгрешен или страницата да е преместена.</p>
+    <p><a class="get" href="/en/">Home page</a> <a class="get" href="/bg/" lang="bg">Начална страница</a></p>
+</body>
+</html>

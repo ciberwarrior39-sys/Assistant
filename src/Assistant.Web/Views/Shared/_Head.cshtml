@@ -1,0 +1,17 @@
+@{ string? address = Site.Address; string path = Context.Request.Path.Value!.TrimEnd('/') + "/"; string rest = path.Length > 3 ? path[3..] : "/"; }
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>@ViewData["Title"]</title>
+@if (ViewData["Description"] is string description)
+{
+    <meta name="description" content="@description">
+}
+@if (address is not null && ViewContext.RouteData.Values["lang"] is not null)
+{
+    <link rel="canonical" href="@(address + path)">
+    <link rel="alternate" hreflang="en" href="@(address + "/en" + rest)">
+    <link rel="alternate" hreflang="bg" href="@(address + "/bg" + rest)">
+    <link rel="alternate" hreflang="x-default" href="@(address + "/en" + rest)">
+}
+<link rel="icon" type="image/png" href="/favicon.png">
+<link rel="stylesheet" href="/site.css">

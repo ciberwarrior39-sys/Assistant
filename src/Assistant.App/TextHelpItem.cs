@@ -22,8 +22,9 @@ public sealed class TextHelpItem(string text, string source) : INotifyPropertyCh
     public string Preview => Text.Length > PreviewChars ? Text[..PreviewChars] + "…" : Text;
 
     public string Size => Text.Length > TextHelp.MaxLocalChars
-        ? $"{Text.Length:N0} characters: longer than the local model reads at once, so it uses the start."
-        : $"{Text.Length:N0} characters";
+        ? Ui.T($"{Text.Length:N0} characters: longer than the local model reads at once, so it uses the start.",
+               $"{Text.Length:N0} знака: повече, отколкото локалният модел чете наведнъж, затова взима началото.")
+        : Ui.T($"{Text.Length:N0} characters", $"{Text.Length:N0} знака");
 
     /// <summary>The user's own question for "Ask".</summary>
     public string Question

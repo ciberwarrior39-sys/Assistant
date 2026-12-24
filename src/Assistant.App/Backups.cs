@@ -1,6 +1,7 @@
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
+using Assistant.Core;
 using Assistant.Core.Actions;
 using Assistant.Core.Backup;
 using Assistant.Core.Diagnostics;
@@ -31,7 +32,24 @@ public sealed class Backups(AppConfig config, string configPath, string statePat
     /// <summary>The folders backed up: the user's list, or Documents, Desktop and Pictures.</summary>
     public IReadOnlyList<string> Folders => config.BackupFolders.Count > 0 ? config.BackupFolders : BackupEngine.DefaultFolders();
 
-    public string StatusText()
+    /// <summary>For Settings, in the interface's language.</summary>
+    public string StatusText() => StatusText(Ui.Bulgarian);
+
+    string StatusText(bool bulgarian)
+    {
+        bool before = ReplyLanguage.Bulgarian;
+        ReplyLanguage.Bulgarian = bulgarian; // T and DayMonth read it
+        try
+        {
+            return Describe();
+        }
+        finally
+        {
+            ReplyLanguage.Bulgarian = before;
+        }
+    }
+
+    string Describe()
     {
         if (!IsSetUp) return T("Backups aren't set up yet: nothing is copied anywhere.", "Резервните копия още не са настроени: нищо не се копира никъде.");
         if (Running) return T("A backup is running now.", "В момента се прави резервно копие.");
@@ -44,6 +62,10 @@ public sealed class Backups(AppConfig config, string configPath, string statePat
         string summary = Bulgarian && state.LastSummaryInBulgarian.Length > 0 ? state.LastSummaryInBulgarian : state.LastSummary;
         return T($"Last backup {when}: {summary} {where}", $"Последно копие {when}. {summary} {where}");
     }
+
+    /// <summary>For the full check-up: whether there's a recent copy.</summary>
+    public Assistant.Core.Health.HealthFinding Health(bool bg) =>
+        Assistant.Core.Health.BackupRules.Finding(IsSetUp, state.LastBackupUtc, state.SetUpUtc, DateTime.UtcNow, bg);
 
     /// <summary>
     /// Sets where backups go (filling in the default folders and an id the first time). Saved straight away unless the
@@ -73,7 +95,7 @@ public sealed class Backups(AppConfig config, string configPath, string statePat
     async Task RunAndTellAsync()
     {
         BackupOutcome outcome = await RunAsync();
-        showNote(outcome.Finished ? T("backup done", "копието е готово") : T("backup stopped", "копирането спря"), openSetup);
+        showNote(outcome.Finished ? Ui.T("backup done", "копието е готово") : Ui.T("backup stopped", "копирането спря"), openSetup);
     }
 
     /// <summary>Runs one backup now (in the background thread) and remembers how it went.</summary>
@@ -193,7 +215,7 @@ public sealed class Backups(AppConfig config, string configPath, string statePat
     ActionReply Status()
     {
         if (!IsSetUp) return Offer(T("Your files aren't backed up anywhere yet. Where should the copies go?", "Файловете ти още нямат резервно копие. Къде да отиват копията?"));
-        return new ActionReply($"{StatusText()}\n\n{T("Backed up", "Копират се")}: {Names()}.{(config.BackupAuto ? T(" It runs by itself once a day when the destination is there.", " Копието се прави само веднъж на ден, когато мястото за него е налично.") : "")}")
+        return new ActionReply($"{StatusText(Bulgarian)}\n\n{T("Backed up", "Копират се")}: {Names()}.{(config.BackupAuto ? T(" It runs by itself once a day when the destination is there.", " Копието се прави само веднъж на ден, когато мястото за него е налично.") : "")}")
         {
             Options = [new ActionOption(T("Back up now", "Архивирай сега"), new BackupNow()), new ActionOption(T("Open the backup", "Отвори копието"), new OpenBackup()),
                        new ActionOption(T("Backup settings", "Настройки на копията"), new SetUpBackups())],

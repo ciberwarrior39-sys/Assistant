@@ -48,15 +48,23 @@ public static class ModelCatalog
     /// </summary>
     public static string Advice(LocalModelInfo chosen, HardwarePlan plan)
     {
-        if (Find(plan.Model) is not { } fits || chosen == fits) return "The best fit for this PC: see above.";
+        if (Find(plan.Model) is not { } fits || chosen == fits) return Ui.T("The best fit for this PC: see above.", "Най-подходящият за този компютър: виж по-горе.");
         double vram = plan.Gpu?.VramGb ?? 0;
-        if (Index(chosen) < Index(fits)) return $"Smaller than this PC can run: a little quicker, but it understands less than {fits.Name}.";
+        if (Index(chosen) < Index(fits))
+            return Ui.T($"Smaller than this PC can run: a little quicker, but it understands less than {fits.Name}.",
+                        $"По-малък от това, което компютърът може: малко по-бърз, но разбира по-малко от {fits.Name}.");
         if (chosen.Name == plan.TryModel)
-            return $"Doesn't fit completely in {vram:0} GB of video memory, so part of it would run on the processor and answers come slower. " +
-                   $"Better: pick {fits.Name} now, and try {chosen.Short} from the chat after setup. It's timed on this PC there and kept only if it's quick enough.";
-        string has = vram > 0 ? $"this PC's graphics card has {vram:0} GB" : "this PC has no graphics card that can run models";
-        return $"Too big for this PC: {chosen.Name} needs about {chosen.FitsVramGb:0} GB of video memory, and {has}. Most of it would run on " +
-               $"the processor, so answers could take many seconds and the PC (and games) could stutter while it thinks. Pick {fits.Name}.";
+            return Ui.T($"Doesn't fit completely in {vram:0} GB of video memory, so part of it would run on the processor and answers come slower. " +
+                        $"Better: pick {fits.Name} now, and try {chosen.Short} from the chat after setup. It's timed on this PC there and kept only if it's quick enough.",
+                        $"Не се побира целият в {vram:0} GB видеопамет, затова част от него ще работи на процесора и отговорите ще са по-бавни. " +
+                        $"По-добре избери {fits.Name} сега и пробвай {chosen.Short} от чата след настройката. Там се измерва на този компютър и остава само ако е достатъчно бърз.");
+        string has = vram > 0
+            ? Ui.T($"this PC's graphics card has {vram:0} GB", $"видеокартата на този компютър има {vram:0} GB")
+            : Ui.T("this PC has no graphics card that can run models", "този компютър няма видеокарта, която да кара модели");
+        return Ui.T($"Too big for this PC: {chosen.Name} needs about {chosen.FitsVramGb:0} GB of video memory, and {has}. Most of it would run on " +
+                    $"the processor, so answers could take many seconds and the PC (and games) could stutter while it thinks. Pick {fits.Name}.",
+                    $"Твърде голям за този компютър: {chosen.Name} иска около {chosen.FitsVramGb:0} GB видеопамет, а {has}. По-голямата част ще работи на " +
+                    $"процесора, така че отговорите може да се бавят много секунди, а компютърът (и игрите) да насичат, докато мисли. Избери {fits.Name}.");
     }
 
     /// <summary>

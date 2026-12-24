@@ -1,6 +1,7 @@
 using System.IO;
 using System.Windows;
 using System.Windows.Threading;
+using Assistant.Core;
 using Assistant.Core.Activity;
 using Assistant.Core.Diagnostics;
 using Assistant.Core.Storage;
@@ -143,11 +144,15 @@ public sealed class HandRaiser
         return signal.Kind switch
         {
             StruggleKind.SearchLoop when signal.Detail.Length > 0 =>
-                $"You've been going back and forth between {app} and searches, last for \"{signal.Detail}\". " +
-                "Stuck on something? Tell me about it and I'll try to help.",
+                Ui.T($"You've been going back and forth between {app} and searches, last for \"{signal.Detail}\". " +
+                     "Stuck on something? Tell me about it and I'll try to help.",
+                     $"Прескачаш между {app} и търсения, последно за „{signal.Detail}“. " +
+                     "Нещо те затруднява? Разкажи ми и ще опитам да помогна."),
             StruggleKind.SearchLoop =>
-                $"You've been going back and forth between {app} and searches. Stuck on something? Tell me about it.",
-            _ => $"You were switching around a lot and now seem stuck in {app}. Want to talk it through?",
+                Ui.T($"You've been going back and forth between {app} and searches. Stuck on something? Tell me about it.",
+                     $"Прескачаш между {app} и търсения. Нещо те затруднява? Разкажи ми."),
+            _ => Ui.T($"You were switching around a lot and now seem stuck in {app}. Want to talk it through?",
+                      $"Доста прескачаше насам-натам, а сега май закъса в {app}. Искаш ли да го обсъдим?"),
         };
     }
 }

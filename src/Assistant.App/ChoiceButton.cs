@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Windows.Media;
+using Assistant.Core;
 using Assistant.Core.Actions;
 
 namespace Assistant.App;
@@ -36,9 +37,9 @@ public sealed class ChoiceButton(ActionOption option, List<ChoiceButton> group) 
     public string? KindName => kind switch
     {
         null => null,
-        "folder" => "Folder",
-        "file" => "File",
-        _ => $".{kind} file",
+        "folder" => Ui.T("Folder", "Папка"),
+        "file" => Ui.T("File", "Файл"),
+        _ => Ui.T($".{kind} file", $"Файл .{kind}"),
     };
 
     public bool IsEnabled

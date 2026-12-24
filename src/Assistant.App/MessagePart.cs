@@ -22,7 +22,8 @@ public sealed class MessagePart(ReplyPart part)
     public bool IsCode { get; } = part.IsCode;
 
     public string LanguageLabel =>
-        part.Language.Length == 0 ? "Code" : LanguageNames.TryGetValue(part.Language, out string? name) ? name : part.Language;
+        part.Language.Length == 0 ? Ui.T("Code", "Код") : !LanguageNames.TryGetValue(part.Language, out string? name) ? part.Language
+        : name switch { "Text" => Ui.T("Text", "Текст"), "Command Prompt" => Ui.T("Command Prompt", "Команден прозорец"), _ => name };
 
     public Visibility ProseVisibility => IsCode ? Visibility.Collapsed : Visibility.Visible;
     public Visibility CodeVisibility => IsCode ? Visibility.Visible : Visibility.Collapsed;

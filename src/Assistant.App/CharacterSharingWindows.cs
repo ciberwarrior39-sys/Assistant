@@ -7,6 +7,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using Assistant.Core;
 using Assistant.Core.Characters;
 using Assistant.Core.Diagnostics;
 using Microsoft.Win32;
@@ -18,7 +19,7 @@ public sealed class ExportCharacterWindow : Window
 {
     public ExportCharacterWindow(CharacterPacks packs, string name, IReadOnlyDictionary<string, string> colors)
     {
-        Title = $"Export {name}";
+        Title = Ui.T($"Export {name}", $"Експортиране на {name}");
         Icon = Shell.WindowIcon;
         Width = 420;
         SizeToContent = SizeToContent.Height;
@@ -32,16 +33,16 @@ public sealed class ExportCharacterWindow : Window
         CharacterInfo info = packs.ReadInfo(name);
         var author = new TextBox { Text = info.Author, MaxLength = 60, Margin = new Thickness(0, 2, 0, 8) };
         var description = new TextBox { Text = info.Description, MaxLength = 300, TextWrapping = TextWrapping.Wrap, Height = 54, AcceptsReturn = false, Margin = new Thickness(0, 2, 0, 8) };
-        var includeColors = new CheckBox { Content = "Include my glow colors (they can choose whether to use them)", IsChecked = true, Margin = new Thickness(0, 0, 0, 12) };
-        var export = new Button { Content = "Export…", Padding = new Thickness(14, 4, 14, 4), IsDefault = true, HorizontalAlignment = HorizontalAlignment.Right };
+        var includeColors = new CheckBox { Content = Ui.T("Include my glow colors (they can choose whether to use them)", "Добави моите цветове на сиянието (получателят решава дали да ги ползва)"), IsChecked = true, Margin = new Thickness(0, 0, 0, 12) };
+        var export = new Button { Content = Ui.T("Export…", "Експортирай…"), Padding = new Thickness(14, 4, 14, 4), IsDefault = true, HorizontalAlignment = HorizontalAlignment.Right };
 
         export.Click += (_, _) =>
         {
             var dialog = new SaveFileDialog
             {
-                Title = "Save the character as one file",
+                Title = Ui.T("Save the character as one file", "Запазване на героя като един файл"),
                 FileName = name + CharacterSharing.Extension,
-                Filter = $"Assistant character (*{CharacterSharing.Extension})|*{CharacterSharing.Extension}",
+                Filter = $"{Ui.T("Assistant character", "Герой за асистента")} (*{CharacterSharing.Extension})|*{CharacterSharing.Extension}",
                 DefaultExt = CharacterSharing.Extension,
             };
             if (dialog.ShowDialog(this) != true) return;
@@ -52,7 +53,7 @@ public sealed class ExportCharacterWindow : Window
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                MessageBox.Show(this, $"Couldn't export: {ex.Message}", "Assistant");
+                MessageBox.Show(this, Ui.T($"Couldn't export: {ex.Message}", $"Не успях да го експортирам: {ex.Message}"), "Assistant");
                 return;
             }
             Close();
@@ -60,10 +61,10 @@ public sealed class ExportCharacterWindow : Window
         };
 
         var panel = new StackPanel { Margin = new Thickness(16) };
-        panel.Children.Add(new TextBlock { Text = "Saves the character as one file you can send to anyone with the assistant.", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 12) });
-        panel.Children.Add(new TextBlock { Text = "Made by (optional)" });
+        panel.Children.Add(new TextBlock { Text = Ui.T("Saves the character as one file you can send to anyone with the assistant.", "Запазва героя като един файл, който можеш да пратиш на всеки с асистента."), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 12) });
+        panel.Children.Add(new TextBlock { Text = Ui.T("Made by (optional)", "Автор (по желание)") });
         panel.Children.Add(author);
-        panel.Children.Add(new TextBlock { Text = "Description (optional)" });
+        panel.Children.Add(new TextBlock { Text = Ui.T("Description (optional)", "Описание (по желание)") });
         panel.Children.Add(description);
         panel.Children.Add(includeColors);
         panel.Children.Add(export);
@@ -80,7 +81,7 @@ public sealed class ImportCharacterWindow : Window
 
     public ImportCharacterWindow(CharacterPacks packs, string file, SharedCharacter shared)
     {
-        Title = "Import a character";
+        Title = Ui.T("Import a character", "Импортиране на герой");
         Icon = Shell.WindowIcon;
         Width = 440;
         SizeToContent = SizeToContent.Height;
@@ -103,27 +104,28 @@ public sealed class ImportCharacterWindow : Window
 
         var details = new StackPanel { Width = 260 };
         details.Children.Add(new TextBlock { Text = shared.Name, FontSize = 17, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
-        if (shared.Info.Author.Length > 0) details.Children.Add(ThemeText.Muted(new TextBlock { Text = "by " + shared.Info.Author }));
+        if (shared.Info.Author.Length > 0) details.Children.Add(ThemeText.Muted(new TextBlock { Text = Ui.T("by ", "от ") + shared.Info.Author }));
         if (shared.Info.Description.Length > 0)
             details.Children.Add(new TextBlock { Text = shared.Info.Description, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0) });
         details.Children.Add(new TextBlock
         {
-            Text = $"{shared.MoodsFilled} of {CharacterPacks.Slots.Count} moods have their own animation.",
+            Text = Ui.T($"{shared.MoodsFilled} of {CharacterPacks.Slots.Count} moods have their own animation.",
+                        $"Настроения със своя анимация: {shared.MoodsFilled} от {CharacterPacks.Slots.Count}."),
             Margin = new Thickness(0, 6, 0, 0),
             TextWrapping = TextWrapping.Wrap,
         });
         if (shared.Idle is null)
-            details.Children.Add(ThemeText.Muted(new TextBlock { Text = "It has no Normal animation, so you'll see a placeholder until you add one.", TextWrapping = TextWrapping.Wrap }, "Warn"));
+            details.Children.Add(ThemeText.Muted(new TextBlock { Text = Ui.T("It has no Normal animation, so you'll see a placeholder until you add one.", "Няма анимация „Обикновен“, затова ще виждаш празна рамка, докато не добавиш."), TextWrapping = TextWrapping.Wrap }, "Warn"));
         if (shared.Skipped > 0)
-            details.Children.Add(ThemeText.Muted(new TextBlock { Text = $"{shared.Skipped} file(s) in it aren't animations and will be left out.", TextWrapping = TextWrapping.Wrap }));
+            details.Children.Add(ThemeText.Muted(new TextBlock { Text = Ui.T($"{shared.Skipped} file(s) in it aren't animations and will be left out.", $"Файлове, които не са анимации и ще се пропуснат: {shared.Skipped}."), TextWrapping = TextWrapping.Wrap }));
 
         var top = new StackPanel { Orientation = Orientation.Horizontal };
         top.Children.Add(preview);
         top.Children.Add(details);
 
-        var useColors = new CheckBox { Content = "Use its glow colors (replaces your mood colors)", Margin = new Thickness(0, 12, 0, 0), Visibility = shared.Info.Colors.Count > 0 ? Visibility.Visible : Visibility.Collapsed };
-        var import = new Button { Content = "Import", Padding = new Thickness(16, 4, 16, 4), IsDefault = true };
-        var cancel = new Button { Content = "Cancel", Padding = new Thickness(16, 4, 16, 4), IsCancel = true, Margin = new Thickness(8, 0, 0, 0) };
+        var useColors = new CheckBox { Content = Ui.T("Use its glow colors (replaces your mood colors)", "Ползвай неговите цветове (заменят твоите цветове за настроенията)"), Margin = new Thickness(0, 12, 0, 0), Visibility = shared.Info.Colors.Count > 0 ? Visibility.Visible : Visibility.Collapsed };
+        var import = new Button { Content = Ui.T("Import", "Импортирай"), Padding = new Thickness(16, 4, 16, 4), IsDefault = true };
+        var cancel = new Button { Content = Ui.T("Cancel", "Отказ"), Padding = new Thickness(16, 4, 16, 4), IsCancel = true, Margin = new Thickness(8, 0, 0, 0) };
         import.Click += (_, _) =>
         {
             try
@@ -133,7 +135,7 @@ public sealed class ImportCharacterWindow : Window
             catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
             {
                 DiagnosticLog.Error("Character import failed", ex);
-                MessageBox.Show(this, $"Couldn't import it: {ex.Message}", "Assistant");
+                MessageBox.Show(this, Ui.T($"Couldn't import it: {ex.Message}", $"Не успях да го импортирам: {ex.Message}"), "Assistant");
                 return;
             }
             if (useColors.IsChecked == true) Colors = shared.Info.Colors;
@@ -164,7 +166,8 @@ public sealed class ImportCharacterWindow : Window
         }
         catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or NotSupportedException)
         {
-            MessageBox.Show($"\"{Path.GetFileName(file)}\" isn't a character file this app can read.\n\n{ex.Message}", "Assistant");
+            MessageBox.Show(Ui.T($"\"{Path.GetFileName(file)}\" isn't a character file this app can read.\n\n{ex.Message}",
+                                 $"„{Path.GetFileName(file)}“ не е файл с герой, който приложението може да прочете.\n\n{ex.Message}"), "Assistant");
             return null;
         }
 
@@ -274,12 +277,14 @@ static class CharacterFileType
         try
         {
             string command = $"\"{exe}\" {ImportHandoff.Argument} \"%1\"";
+            string typeName = Ui.T("Assistant character", "Герой за асистента"); // what Explorer calls the file
             using (RegistryKey open = Registry.CurrentUser.CreateSubKey(Classes + ProgId + @"\shell\open\command"))
+            using (RegistryKey type = Registry.CurrentUser.CreateSubKey(Classes + ProgId))
             {
-                if (open.GetValue("") as string == command) return; // already up to date
+                if (open.GetValue("") as string == command && type.GetValue("") as string == typeName) return; // already up to date
                 open.SetValue("", command);
+                type.SetValue("", typeName);
             }
-            using (RegistryKey type = Registry.CurrentUser.CreateSubKey(Classes + ProgId)) type.SetValue("", "Assistant character");
             using (RegistryKey icon = Registry.CurrentUser.CreateSubKey(Classes + ProgId + @"\DefaultIcon")) icon.SetValue("", $"\"{exe}\",0");
             using (RegistryKey extension = Registry.CurrentUser.CreateSubKey(Classes + CharacterSharing.Extension)) extension.SetValue("", ProgId);
             SHChangeNotify(0x08000000, 0, IntPtr.Zero, IntPtr.Zero); // Explorer picks up the new icon

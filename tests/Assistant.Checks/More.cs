@@ -38,6 +38,9 @@ static partial class More
         BgOrganizer(Check, Path.Combine(root, "bg-organizer"), cases);
         BgAnswers(Check, Path.Combine(root, "bg-answers"), cases);
         BgFiles(Check, Path.Combine(root, "bg-files"), cases);
+        HealthHardware(Check, Path.Combine(root, "health-hardware"), cases);
+        HealthSoftware(Check, Path.Combine(root, "health-software"), cases);
+        HealthFlow(Check, Path.Combine(root, "health-flow"), cases);
         return (passed, failed);
     }
 
@@ -56,4 +59,7 @@ static partial class More
     static partial void BgOrganizer(CheckFn check, string root, string cases);
     static partial void BgAnswers(CheckFn check, string root, string cases);
     static partial void BgFiles(CheckFn check, string root, string cases);
+    static partial void HealthHardware(CheckFn check, string root, string cases);
+    static partial void HealthSoftware(CheckFn check, string root, string cases);
+    static partial void HealthFlow(CheckFn check, string root, string cases);
 }

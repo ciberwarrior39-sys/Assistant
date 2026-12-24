@@ -3,6 +3,7 @@ using System.Net.Http;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using Assistant.Core;
 using Assistant.Core.Diagnostics;
 using Assistant.Core.Setup;
 using Assistant.Core.Voice;
@@ -29,7 +30,7 @@ public sealed class VoicePicker : StackPanel
     readonly ProgressBar bar = new() { Height = 12, Width = 300, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 6, 0, 0), Visibility = Visibility.Collapsed };
     readonly TextBlock status = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0) };
     readonly TextBlock credit = ThemeText.Muted(new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0) });
-    bool downloading;
+    bool downloading, failed;
 
     /// <summary>A natural voice finished downloading (Settings offers a test then).</summary>
     public event Action? Downloaded;
@@ -43,8 +44,8 @@ public sealed class VoicePicker : StackPanel
         this.chosen = chosen;
         this.busy = busy;
 
-        var choices = new List<Choice> { new("", "Windows default", null) };
-        choices.AddRange(PiperVoices.All.Select(voice => new Choice(voice.Setting, voice.Label, voice)));
+        var choices = new List<Choice> { new("", Ui.T("Windows default", "Гласът на Windows"), null) };
+        choices.AddRange(PiperVoices.All.Select(voice => new Choice(voice.Setting, Shown(voice), voice)));
         try
         {
             choices.AddRange(Speaker.InstalledVoiceNames().Select(name => new Choice(name, name, null)));
@@ -75,6 +76,16 @@ public sealed class VoicePicker : StackPanel
         Refresh();
     }
 
+    // The label stays English in PiperVoices (the download's progress uses it too); this is how the list shows it.
+    static string Shown(PiperVoice voice) => Ui.T(voice.Label, voice.Id switch
+    {
+        "en_US-ljspeech-medium" => "Естествен: английски (САЩ), женски",
+        "en_US-john-medium" => "Естествен: английски (САЩ), мъжки",
+        "en_GB-cori-medium" => "Естествен: английски (Великобритания), женски",
+        "bg_BG-dimitar-medium" => "Естествен: български, мъжки",
+        _ => voice.Label,
+    });
+
     PiperVoice? Natural => (box.SelectedItem as Choice)?.Natural;
 
     void Refresh()
@@ -87,18 +98,19 @@ public sealed class VoicePicker : StackPanel
             return;
         }
 
-        credit.Text = $"Voice: {voice.Credit}. Spoken by Piper (MIT license) on this computer; nothing is sent anywhere.";
+        credit.Text = Ui.T($"Voice: {voice.Credit}. Spoken by Piper (MIT license) on this computer; nothing is sent anywhere.",
+                           $"Глас: {voice.Credit}. Изговаря го Piper (лиценз MIT) на този компютър; нищо не се изпраща никъде.");
         if (downloading) return;
         if (piper.IsReady(voice))
         {
             download.Visibility = Visibility.Collapsed;
-            status.Text = "✓ Downloaded.";
+            status.Text = Ui.T("✓ Downloaded.", "✓ Изтеглен.");
         }
         else
         {
-            download.Content = $"Download this voice ({piper.MegabytesNeeded(voice)} MB)";
+            download.Content = Ui.T($"Download this voice ({piper.MegabytesNeeded(voice)} MB)", $"Изтегли този глас ({piper.MegabytesNeeded(voice)} MB)");
             download.Visibility = Visibility.Visible;
-            status.Text = "Until it's downloaded, the Windows voice speaks.";
+            status.Text = Ui.T("Until it's downloaded, the Windows voice speaks.", "Докато не се изтегли, говори гласът на Windows.");
         }
     }
 
@@ -106,6 +118,7 @@ public sealed class VoicePicker : StackPanel
     {
         if (Natural is not { } voice || downloading) return;
         downloading = true;
+        failed = false;
         busy?.Invoke(true);
         download.IsEnabled = false;
         box.IsEnabled = false;
@@ -113,7 +126,7 @@ public sealed class VoicePicker : StackPanel
         try
         {
             await piper.InstallAsync(voice, new Progress<SetupProgress>(Show), CancellationToken.None);
-            status.Text = "✓ Downloaded.";
+            status.Text = Ui.T("✓ Downloaded.", "✓ Изтеглен.");
             chosen((box.SelectedItem as Choice)?.Setting ?? voice.Setting); // applies it now that it can speak
             Downloaded?.Invoke();
         }
@@ -122,7 +135,8 @@ public sealed class VoicePicker : StackPanel
                                        or InvalidOperationException or NotSupportedException)
         {
             DiagnosticLog.Error("Piper voice download failed", ex);
-            status.Text = "The download didn't work. Check the internet connection and try again.";
+            failed = true;
+            status.Text = Ui.T("The download didn't work. Check the internet connection and try again.", "Изтеглянето не стана. Провери интернет връзката и опитай пак.");
         }
         finally
         {
@@ -131,7 +145,7 @@ public sealed class VoicePicker : StackPanel
             download.IsEnabled = true;
             box.IsEnabled = true;
             busy?.Invoke(false);
-            if (!status.Text.StartsWith("The download", StringComparison.Ordinal)) Refresh();
+            if (!failed) Refresh();
         }
     }
 
@@ -142,7 +156,7 @@ public sealed class VoicePicker : StackPanel
             bar.IsIndeterminate = false;
             bar.Maximum = 1;
             bar.Value = fraction;
-            status.Text = $"{progress.Stage}: {progress.Done >> 20} MB of {progress.Total >> 20} MB";
+            status.Text = Ui.T($"{progress.Stage}: {progress.Done >> 20} MB of {progress.Total >> 20} MB", $"{progress.Stage}: {progress.Done >> 20} от {progress.Total >> 20} MB");
         }
         else
         {

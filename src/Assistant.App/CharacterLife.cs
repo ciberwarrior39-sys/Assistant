@@ -1,6 +1,7 @@
 using System.IO;
 using System.Threading.Tasks;
 using System.Windows.Threading;
+using Assistant.Core;
 using Assistant.Core.Activity;
 using Assistant.Core.Diagnostics;
 using Assistant.Core.Memory;
@@ -19,7 +20,7 @@ public sealed class CharacterLife
     static readonly TimeSpan BreakResetsAfter = TimeSpan.FromMinutes(5);
     static readonly TimeSpan AwayLongEnough = TimeSpan.FromMinutes(20);
     static readonly string[] TempEndings = [".crdownload", ".part", ".partial", ".download", ".tmp", ".opdownload", ".!ut"];
-    static readonly string[] Pokes = ["hey!", "hehe", "that tickles!", "boop!"];
+    static string[] Pokes => Ui.Bulgarian ? ["ей!", "хи-хи", "гъдел ме е!", "буп!"] : ["hey!", "hehe", "that tickles!", "boop!"];
 
     readonly CharacterWindow character;
     readonly CharacterMood mood;
@@ -157,8 +158,8 @@ public sealed class CharacterLife
             if (Quiet) return;
             character.Play(CharacterWindow.Trick.Stretch);
             character.ShowNote(minutes >= 60 && minutes % 60 == 0
-                ? $"time for a break? ({minutes / 60} h)"
-                : $"time for a break? ({minutes} min)", TimeSpan.FromMinutes(1));
+                ? Ui.T($"time for a break? ({minutes / 60} h)", $"време за почивка? ({minutes / 60} ч)")
+                : Ui.T($"time for a break? ({minutes} min)", $"време за почивка? ({minutes} мин)"), TimeSpan.FromMinutes(1));
         }
     }
 
@@ -169,7 +170,7 @@ public sealed class CharacterLife
         mood.Touch();
         mood.Set(Mood.Happy, TimeSpan.FromSeconds(3));
         character.Play(CharacterWindow.Trick.Hop);
-        character.ShowNote("welcome back!", TimeSpan.FromSeconds(4));
+        character.ShowNote(Ui.T("welcome back!", "пак си тук!"), TimeSpan.FromSeconds(4));
     }
 
     // ---- Battery -------------------------------------------------------------------------------------------------
@@ -186,14 +187,14 @@ public sealed class CharacterLife
             if (react)
             {
                 mood.Set(Mood.Happy, TimeSpan.FromSeconds(3));
-                character.ShowNote("charging!", TimeSpan.FromSeconds(3));
+                character.ShowNote(Ui.T("charging!", "зареждам се!"), TimeSpan.FromSeconds(3));
             }
         }
         else if (!pluggedIn && percent <= 20 && !lowBatteryShown && react)
         {
             lowBatteryShown = true; // once until it's plugged in; if it was busy, tried again next minute
             mood.Set(Mood.Tired, TimeSpan.FromSeconds(8));
-            character.ShowNote($"battery {percent}%", TimeSpan.FromSeconds(10));
+            character.ShowNote(Ui.T($"battery {percent}%", $"батерия {percent}%"), TimeSpan.FromSeconds(10));
         }
         if (pluggedIn) lowBatteryShown = false;
         wasPluggedIn = pluggedIn;
@@ -244,13 +245,13 @@ public sealed class CharacterLife
         if (gaming())
         {
             lastDownload = DateTime.UtcNow;
-            DownloadedInGame?.Invoke($"Download finished: {name}");
+            DownloadedInGame?.Invoke(Ui.T($"Download finished: {name}", $"Изтеглянето приключи: {name}"));
             return;
         }
         if (!Look.EventReactions || Quiet || !Resting) return;
         lastDownload = DateTime.UtcNow;
         mood.Set(Mood.FoundIt, TimeSpan.FromSeconds(4));
-        character.ShowNote($"download done: {name}", TimeSpan.FromSeconds(10), () => Shell.RevealFile(path));
+        character.ShowNote(Ui.T($"download done: {name}", $"изтеглено: {name}"), TimeSpan.FromSeconds(10), () => Shell.RevealFile(path));
     }
 
     // ---- Hats and the birthday -----------------------------------------------------------------------------------
@@ -272,7 +273,7 @@ public sealed class CharacterLife
         {
             DiagnosticLog.Error("Could not save config.json", ex);
         }
-        say("Happy birthday! 🎂 I hope it's a great day.");
+        say(Ui.T("Happy birthday! 🎂 I hope it's a great day.", "Честит рожден ден! 🎂 Дано денят ти е страхотен."));
         mood.Set(Mood.Happy, TimeSpan.FromSeconds(6));
         character.Hearts();
     }

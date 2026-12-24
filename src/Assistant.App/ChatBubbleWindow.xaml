@@ -157,8 +157,8 @@
 
                 <!-- Name, the status dot (hover for details), the ⋯ menu and close -->
                 <DockPanel Grid.Row="0" Margin="0,0,0,6">
-                    <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Content="&#xE711;" ToolTip="Close (Esc)" Click="OnClose"/>
-                    <Button x:Name="MoreButton" DockPanel.Dock="Right" Style="{StaticResource IconButton}" Content="&#xE712;" ToolTip="More"
+                    <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Content="&#xE711;" ToolTip="{local:T 'Close (Esc)', 'Затвори (Esc)'}" Click="OnClose"/>
+                    <Button x:Name="MoreButton" DockPanel.Dock="Right" Style="{StaticResource IconButton}" Content="&#xE712;" ToolTip="{local:T 'More', 'Още'}"
                             Margin="0,0,2,0" Click="OnMore"/>
                     <!-- A wrench: always there, for when something doesn't work and nobody knows what to type -->
                     <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Content="&#xE90F;" ToolTip="{x:Static local:TroubleLabel.Text}"
@@ -166,7 +166,7 @@
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                         <TextBlock Text="Assistant" FontWeight="SemiBold" FontSize="{DynamicResource TitleSize}" VerticalAlignment="Center"/>
                         <Ellipse x:Name="StatusDot" Width="8" Height="8" Margin="8,1,0,0" VerticalAlignment="Center"
-                                 Fill="{DynamicResource Muted}" ToolTip="Checking…" ToolTipService.InitialShowDelay="150"/>
+                                 Fill="{DynamicResource Muted}" ToolTip="{local:T 'Checking…', 'Проверявам…'}" ToolTipService.InitialShowDelay="150"/>
                     </StackPanel>
                 </DockPanel>
 
@@ -181,8 +181,8 @@
                             <!-- The greeting, with things to try -->
                             <DataTemplate DataType="{x:Type local:WelcomeItem}">
                                 <StackPanel Margin="0,6,0,16">
-                                    <TextBlock Text="Hi! What can I do?" FontWeight="SemiBold" FontSize="{DynamicResource TitleSize}"/>
-                                    <TextBlock Text="Ask anything, or try one of these." Foreground="{DynamicResource Muted}" Margin="0,2,0,10"/>
+                                    <TextBlock Text="{local:T 'Hi! What can I do?', 'Здрасти! С какво да помогна?'}" FontWeight="SemiBold" FontSize="{DynamicResource TitleSize}"/>
+                                    <TextBlock Text="{local:T 'Ask anything, or try one of these.', 'Питай каквото искаш или пробвай някое от тези.'}" Foreground="{DynamicResource Muted}" Margin="0,2,0,10"/>
                                     <ItemsControl ItemsSource="{Binding Suggestions}">
                                         <ItemsControl.ItemsPanel>
                                             <ItemsPanelTemplate>
@@ -213,7 +213,7 @@
                                                 </DataTemplate>
                                             </ItemsControl.ItemTemplate>
                                         </ItemsControl>
-                                        <Button Style="{StaticResource SmallPrimary}" Content="See everything new" HorizontalAlignment="Left"
+                                        <Button Style="{StaticResource SmallPrimary}" Content="{local:T 'See everything new', 'Виж всичко ново'}" HorizontalAlignment="Left"
                                                 Margin="0,2,0,0" Click="OnWhatsNew"/>
                                     </StackPanel>
                                 </Border>
@@ -226,9 +226,9 @@
                                         <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="{DynamicResource TitleSize}"/>
                                         <TextBlock Text="{Binding Text}" TextWrapping="Wrap" Margin="0,6,0,0"/>
                                         <WrapPanel Visibility="{Binding AskingVisibility}" Margin="0,10,0,0">
-                                            <Button Style="{StaticResource SmallPrimary}" Content="Try it" Tag="{Binding}" Click="OnModelTry" Margin="0,0,6,6"/>
-                                            <Button Style="{StaticResource SmallButton}" Content="Later" Tag="{Binding}" Click="OnModelLater" Margin="0,0,6,6"/>
-                                            <Button Style="{StaticResource SmallGhost}" Content="No thanks" Tag="{Binding}" Click="OnModelNo" Margin="0,0,6,6"/>
+                                            <Button Style="{StaticResource SmallPrimary}" Content="{local:T 'Try it', 'Пробвай'}" Tag="{Binding}" Click="OnModelTry" Margin="0,0,6,6"/>
+                                            <Button Style="{StaticResource SmallButton}" Content="{local:T 'Later', 'По-късно'}" Tag="{Binding}" Click="OnModelLater" Margin="0,0,6,6"/>
+                                            <Button Style="{StaticResource SmallGhost}" Content="{local:T 'No thanks', 'Не, благодаря'}" Tag="{Binding}" Click="OnModelNo" Margin="0,0,6,6"/>
                                         </WrapPanel>
                                         <ProgressBar Visibility="{Binding WorkingVisibility}" Value="{Binding Percent, Mode=OneWay}"
                                                      IsIndeterminate="{Binding ProgressUnknown, Mode=OneWay}" Height="6" Margin="0,10,0,0"/>
@@ -259,7 +259,7 @@
                                                             <DockPanel>
                                                                 <DockPanel DockPanel.Dock="Top" Margin="10,3,4,0">
                                                                     <Button DockPanel.Dock="Right" Style="{StaticResource MetaIcon}" Content="&#xE8C8;"
-                                                                            ToolTip="Copy the code" Tag="{Binding}" Click="OnCopyCode"/>
+                                                                            ToolTip="{local:T 'Copy the code', 'Копирай кода'}" Tag="{Binding}" Click="OnCopyCode"/>
                                                                     <TextBlock Text="{Binding LanguageLabel}" Style="{StaticResource SmallMuted}" VerticalAlignment="Center"/>
                                                                 </DockPanel>
                                                                 <TextBox Style="{StaticResource CodeText}" Text="{Binding Text, Mode=OneWay}" Margin="10,0,10,8"/>
@@ -272,7 +272,7 @@
 
                                         <!-- The web pages the answer was based on -->
                                         <StackPanel Visibility="{Binding SourcesVisibility}" Margin="0,6,0,0">
-                                            <TextBlock Text="Sources" Style="{StaticResource SmallMuted}" FontWeight="Medium"/>
+                                            <TextBlock Text="{local:T 'Sources', 'Източници'}" Style="{StaticResource SmallMuted}" FontWeight="Medium"/>
                                             <ItemsControl ItemsSource="{Binding SourceLinks}">
                                                 <ItemsControl.ItemTemplate>
                                                     <DataTemplate>
@@ -346,7 +346,7 @@
                                                                 <RowDefinition Height="Auto"/>
                                                             </Grid.RowDefinitions>
                                                             <Border Grid.RowSpan="2" Width="38" Height="38" CornerRadius="9" Background="{Binding Badge}" VerticalAlignment="Top">
-                                                                <TextBlock Text="{Binding Kind}" Foreground="White" FontSize="10.5" FontWeight="SemiBold"
+                                                                <TextBlock Text="{Binding KindText}" Foreground="White" FontSize="10.5" FontWeight="SemiBold"
                                                                            HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                                             </Border>
                                                             <TextBlock Grid.Column="1" Text="{Binding Name}" FontWeight="Medium" TextTrimming="CharacterEllipsis"
@@ -355,8 +355,8 @@
                                                             <TextBlock Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Text="{Binding Folder}" Style="{StaticResource SmallMuted}"
                                                                        TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Margin="10,0,0,0" ToolTip="{Binding Path}"/>
                                                             <StackPanel Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="2" Orientation="Horizontal" Margin="10,6,0,0">
-                                                                <Button Style="{StaticResource SmallPrimary}" Content="Open" Tag="{Binding Path}" Click="OnOpenFile"/>
-                                                                <Button Style="{StaticResource SmallGhost}" Content="Show in folder" Tag="{Binding Path}" Click="OnRevealFile"
+                                                                <Button Style="{StaticResource SmallPrimary}" Content="{local:T 'Open', 'Отвори'}" Tag="{Binding Path}" Click="OnOpenFile"/>
+                                                                <Button Style="{StaticResource SmallGhost}" Content="{local:T 'Show in folder', 'Покажи в папката'}" Tag="{Binding Path}" Click="OnRevealFile"
                                                                         Margin="4,0,0,0" Visibility="{Binding RevealVisibility}"/>
                                                             </StackPanel>
                                                         </Grid>
@@ -367,30 +367,30 @@
 
                                         <!-- A factual answer: look further on the web (costly, so only when asked); or ask again after a failure -->
                                         <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
-                                            <Button Style="{StaticResource SmallButton}" Content="Search the web" Visibility="{Binding WebSearchVisibility}"
+                                            <Button Style="{StaticResource SmallButton}" Content="{local:T 'Search the web', 'Потърси в интернет'}" Visibility="{Binding WebSearchVisibility}"
                                                     Tag="{Binding}" Click="OnSearchWeb" Margin="0,0,6,0"
-                                                    ToolTip="Groq's model searches the web and answers from what it finds. Slower, and it uses much more of the free limit."/>
-                                            <Button Style="{StaticResource SmallPrimary}" Content="Try again" Visibility="{Binding RetryVisibility}"
+                                                    ToolTip="{local:T 'Groq\'s model searches the web and answers from what it finds. Slower, and it uses much more of the free limit.', 'Моделът на Groq търси в интернет и отговаря по намереното. По-бавно е и харчи много повече от безплатния лимит.'}"/>
+                                            <Button Style="{StaticResource SmallPrimary}" Content="{local:T 'Try again', 'Опитай пак'}" Visibility="{Binding RetryVisibility}"
                                                     Tag="{Binding}" Click="OnRetry"/>
-                                            <Button Style="{StaticResource SmallButton}" Content="Look it up" Visibility="{Binding LookUpVisibility}"
+                                            <Button Style="{StaticResource SmallButton}" Content="{local:T 'Look it up', 'Провери'}" Visibility="{Binding LookUpVisibility}"
                                                     Tag="{Binding}" Click="OnLookUp"
-                                                    ToolTip="This answer came from what you saved. Look it up asks cloud chat and Wikipedia the same question; only the question is sent."/>
+                                                    ToolTip="{local:T 'This answer came from what you saved. Look it up asks cloud chat and Wikipedia the same question; only the question is sent.', 'Този отговор е от запазеното от теб. „Провери“ задава същия въпрос на облачния чат и Уикипедия; изпраща се само въпросът.'}"/>
                                         </StackPanel>
 
                                         <!-- Follow-ups: the cloud for a screen or selected-text answer (asks first) -->
                                         <Button Style="{StaticResource SmallButton}" Content="{Binding CloudButtonLabel}" Visibility="{Binding CloudButtonVisibility}"
                                                 Tag="{Binding}" Click="OnCloudFollowUp" HorizontalAlignment="Left" Margin="0,8,0,0"
-                                                ToolTip="Shows you exactly what would be sent first. Nothing leaves this computer until you press Send."/>
+                                                ToolTip="{local:T 'Shows you exactly what would be sent first. Nothing leaves this computer until you press Send.', 'Първо виждаш точно какво ще се изпрати. Нищо не напуска компютъра, докато не натиснеш „Изпрати“.'}"/>
 
                                         <!-- Who answered (only when it was the cloud), and Copy, 👍, 👎 -->
                                         <DockPanel Visibility="{Binding MetaVisibility}" Margin="0,4,0,0">
                                             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                                                <Button Style="{StaticResource MetaIcon}" Content="&#xE8C8;" ToolTip="Copy the answer" Tag="{Binding}" Click="OnCopyReply"/>
-                                                <Button Style="{StaticResource MetaIcon}" Content="&#xE8E1;" ToolTip="Good answer" Tag="{Binding}" CommandParameter="good"
+                                                <Button Style="{StaticResource MetaIcon}" Content="&#xE8C8;" ToolTip="{local:T 'Copy the answer', 'Копирай отговора'}" Tag="{Binding}" Click="OnCopyReply"/>
+                                                <Button Style="{StaticResource MetaIcon}" Content="&#xE8E1;" ToolTip="{local:T 'Good answer', 'Добър отговор'}" Tag="{Binding}" CommandParameter="good"
                                                         Click="OnRate" Visibility="{Binding RateVisibility}"/>
                                                 <Button Style="{StaticResource MetaIcon}" Content="&#xE8E0;" Tag="{Binding}" CommandParameter="bad" Click="OnRate"
                                                         Visibility="{Binding RateVisibility}"
-                                                        ToolTip="Bad answer. The question and the answer are saved in the feedback folder on this computer (kept 7 days)."/>
+                                                        ToolTip="{local:T 'Bad answer. The question and the answer are saved in the feedback folder on this computer (kept 7 days).', 'Лош отговор. Въпросът и отговорът се записват в папката „feedback“ на този компютър (пазят се 7 дни).'}"/>
                                             </StackPanel>
                                             <TextBlock Text="{Binding SourceLabel}" Style="{StaticResource SmallMuted}" VerticalAlignment="Center"/>
                                         </DockPanel>
@@ -403,11 +403,11 @@
                                 <Border Style="{StaticResource DecisionCard}">
                                     <StackPanel>
                                         <TextBox Style="{StaticResource InlineField}" Text="{Binding Fact, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding IsOpen}"
-                                                 ToolTip="Edit it first if it's not quite right"/>
+                                                 ToolTip="{local:T 'Edit it first if it\'s not quite right', 'Ако не е съвсем вярно, първо го поправи'}"/>
                                         <TextBlock Text="{Binding Evidence}" Style="{StaticResource SmallMuted}" Margin="0,4,0,0"/>
                                         <StackPanel Orientation="Horizontal" Margin="0,8,0,0" Visibility="{Binding ButtonsVisibility}">
-                                            <Button Style="{StaticResource SmallPrimary}" Content="Keep" Tag="{Binding}" Click="OnKeepFact"/>
-                                            <Button Style="{StaticResource SmallGhost}" Content="Forget" Margin="4,0,0,0" Tag="{Binding}" Click="OnForgetFact"/>
+                                            <Button Style="{StaticResource SmallPrimary}" Content="{local:T 'Keep', 'Запази'}" Tag="{Binding}" Click="OnKeepFact"/>
+                                            <Button Style="{StaticResource SmallGhost}" Content="{local:T 'Forget', 'Забрави'}" Margin="4,0,0,0" Tag="{Binding}" Click="OnForgetFact"/>
                                         </StackPanel>
                                         <TextBlock Text="{Binding Outcome}" Style="{StaticResource SmallMuted}" Margin="0,4,0,0"/>
                                     </StackPanel>
@@ -418,7 +418,7 @@
                             <DataTemplate DataType="{x:Type local:CloudConfirmItem}">
                                 <Border Style="{StaticResource DecisionCard}">
                                     <StackPanel>
-                                        <TextBlock Text="Send this to the cloud chat?" FontWeight="SemiBold"/>
+                                        <TextBlock Text="{local:T 'Send this to the cloud chat?', 'Да изпратя ли това на облачния чат?'}" FontWeight="SemiBold"/>
                                         <TextBlock Text="{Binding Explanation}" Style="{StaticResource SmallMuted}" Margin="0,2,0,8"/>
                                         <TextBlock Text="{Binding QuestionLabel}" Style="{StaticResource SmallMuted}"/>
                                         <TextBox Style="{StaticResource InlineField}" Text="{Binding Question, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding IsOpen}"
@@ -427,8 +427,8 @@
                                         <TextBox Style="{StaticResource InlineField}" Text="{Binding ScreenText, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding IsOpen}"
                                                  AcceptsReturn="True" MaxHeight="220" VerticalScrollBarVisibility="Auto"/>
                                         <StackPanel Orientation="Horizontal" Margin="0,10,0,0" Visibility="{Binding ButtonsVisibility}">
-                                            <Button Style="{StaticResource SmallPrimary}" Content="Send" Tag="{Binding}" Click="OnSendToCloud"/>
-                                            <Button Style="{StaticResource SmallGhost}" Content="Cancel" Margin="4,0,0,0" Tag="{Binding}" Click="OnCancelCloud"/>
+                                            <Button Style="{StaticResource SmallPrimary}" Content="{local:T 'Send', 'Изпрати'}" Tag="{Binding}" Click="OnSendToCloud"/>
+                                            <Button Style="{StaticResource SmallGhost}" Content="{local:T 'Cancel', 'Отказ'}" Margin="4,0,0,0" Tag="{Binding}" Click="OnCancelCloud"/>
                                         </StackPanel>
                                         <TextBlock Text="{Binding Outcome}" Style="{StaticResource SmallMuted}" Margin="0,4,0,0"/>
                                     </StackPanel>
@@ -452,7 +452,7 @@
                             <DataTemplate DataType="{x:Type local:TextHelpItem}">
                                 <Border BorderBrush="{DynamicResource Line}" BorderThickness="1.5" CornerRadius="12" Padding="12,10" Margin="0,0,0,14">
                                     <StackPanel>
-                                        <TextBlock Text="Help with this text" FontWeight="SemiBold"/>
+                                        <TextBlock Text="{local:T 'Help with this text', 'Помощ с този текст'}" FontWeight="SemiBold"/>
                                         <TextBlock Text="{Binding Source}" Style="{StaticResource SmallMuted}"/>
                                         <Border BorderBrush="{DynamicResource Accent}" BorderThickness="3,0,0,0" Padding="9,1,2,1" Margin="0,8,0,4">
                                             <TextBlock Text="{Binding Preview}" TextWrapping="Wrap" MaxHeight="96" TextTrimming="CharacterEllipsis"
@@ -460,22 +460,22 @@
                                         </Border>
                                         <TextBlock Text="{Binding Size}" Style="{StaticResource SmallMuted}"/>
                                         <WrapPanel Margin="0,10,0,0" Visibility="{Binding ButtonsVisibility}">
-                                            <Button Style="{StaticResource Chip}" Content="Explain" CommandParameter="Explain" Tag="{Binding}" Click="OnTextTask"/>
-                                            <Button Style="{StaticResource Chip}" Content="Summarise" CommandParameter="Summarise" Tag="{Binding}" Click="OnTextTask"/>
-                                            <Button Style="{StaticResource Chip}" Content="Translate to English" CommandParameter="ToEnglish" Tag="{Binding}" Click="OnTextTask"/>
-                                            <Button Style="{StaticResource Chip}" Content="Translate to Bulgarian" CommandParameter="ToBulgarian" Tag="{Binding}" Click="OnTextTask"/>
-                                            <Button Style="{StaticResource Chip}" Content="Fix grammar" CommandParameter="FixGrammar" Tag="{Binding}" Click="OnTextTask"/>
-                                            <Button Style="{StaticResource Chip}" Content="Make shorter" CommandParameter="Shorter" Tag="{Binding}" Click="OnTextTask"/>
-                                            <Button Style="{StaticResource Chip}" Content="Is this a scam?" CommandParameter="ScamCheck" Tag="{Binding}" Click="OnTextTask"/>
+                                            <Button Style="{StaticResource Chip}" Content="{local:T 'Explain', 'Обясни'}" CommandParameter="Explain" Tag="{Binding}" Click="OnTextTask"/>
+                                            <Button Style="{StaticResource Chip}" Content="{local:T 'Summarise', 'Обобщи'}" CommandParameter="Summarise" Tag="{Binding}" Click="OnTextTask"/>
+                                            <Button Style="{StaticResource Chip}" Content="{local:T 'Translate to English', 'Преведи на английски'}" CommandParameter="ToEnglish" Tag="{Binding}" Click="OnTextTask"/>
+                                            <Button Style="{StaticResource Chip}" Content="{local:T 'Translate to Bulgarian', 'Преведи на български'}" CommandParameter="ToBulgarian" Tag="{Binding}" Click="OnTextTask"/>
+                                            <Button Style="{StaticResource Chip}" Content="{local:T 'Fix grammar', 'Поправи граматиката'}" CommandParameter="FixGrammar" Tag="{Binding}" Click="OnTextTask"/>
+                                            <Button Style="{StaticResource Chip}" Content="{local:T 'Make shorter', 'Съкрати'}" CommandParameter="Shorter" Tag="{Binding}" Click="OnTextTask"/>
+                                            <Button Style="{StaticResource Chip}" Content="{local:T 'Is this a scam?', 'Измама ли е?'}" CommandParameter="ScamCheck" Tag="{Binding}" Click="OnTextTask"/>
                                         </WrapPanel>
                                         <DockPanel Margin="0,4,0,0" Visibility="{Binding ButtonsVisibility}">
-                                            <Button DockPanel.Dock="Right" Style="{StaticResource SmallButton}" Content="Ask" CommandParameter="Ask" Tag="{Binding}"
+                                            <Button DockPanel.Dock="Right" Style="{StaticResource SmallButton}" Content="{local:T 'Ask', 'Попитай'}" CommandParameter="Ask" Tag="{Binding}"
                                                     Click="OnTextTask" Margin="8,0,0,0"/>
                                             <Grid>
                                                 <TextBox Style="{StaticResource InlineField}" Text="{Binding Question, UpdateSourceTrigger=PropertyChanged}" Tag="{Binding}"
                                                          PreviewKeyDown="OnTextQuestionKey"/>
                                                 <!-- The hint shows while the question is empty -->
-                                                <TextBlock Text="Or ask your own question about it" IsHitTestVisible="False" VerticalAlignment="Center">
+                                                <TextBlock Text="{local:T 'Or ask your own question about it', 'Или задай свой въпрос за него'}" IsHitTestVisible="False" VerticalAlignment="Center">
                                                     <TextBlock.Style>
                                                         <Style TargetType="TextBlock" BasedOn="{StaticResource SmallMuted}">
                                                             <Setter Property="Visibility" Value="Collapsed"/>
@@ -509,13 +509,13 @@
                 <Border x:Name="InputBox" Grid.Row="4" Margin="0,10,0,0" Background="{DynamicResource Field}" BorderBrush="{DynamicResource Line}"
                         BorderThickness="1.5" CornerRadius="14" Padding="12,3,4,3">
                     <DockPanel>
-                        <Button x:Name="SendButton" DockPanel.Dock="Right" Style="{StaticResource SendButton}" Content="&#xE74A;" ToolTip="Send (Enter)"
+                        <Button x:Name="SendButton" DockPanel.Dock="Right" Style="{StaticResource SendButton}" Content="&#xE74A;" ToolTip="{local:T 'Send (Enter)', 'Изпрати (Enter)'}"
                                 VerticalAlignment="Bottom" Margin="6,0,0,0" IsEnabled="False" Click="OnSend"/>
                         <Grid>
                             <TextBox x:Name="Input" Style="{StaticResource BareInput}" AcceptsReturn="True" TextWrapping="Wrap" MaxHeight="120"
                                      VerticalAlignment="Center" PreviewKeyDown="OnInputKey" TextChanged="OnInputChanged"
                                      GotKeyboardFocus="OnInputFocus" LostKeyboardFocus="OnInputFocus"/>
-                            <TextBlock x:Name="Placeholder" Text="Ask anything, or “find my CV”" Foreground="{DynamicResource Muted}"
+                            <TextBlock x:Name="Placeholder" Text="{local:T 'Ask anything, or “find my CV”', 'Питай нещо или напиши „намери CV-то ми“'}" Foreground="{DynamicResource Muted}"
                                        VerticalAlignment="Center" IsHitTestVisible="False"/>
                         </Grid>
                     </DockPanel>

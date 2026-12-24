@@ -3,6 +3,7 @@ using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Interop;
+using Assistant.Core;
 using Assistant.Core.Actions;
 using Assistant.Core.Diagnostics;
 using Assistant.Core.Storage;
@@ -91,8 +92,12 @@ public sealed class ShortcutKeys : IShortcutBook, IDisposable
     }
 
     /// <summary>What's wrong with these keys right now, or null when they work (Settings shows it on the row).</summary>
-    public string? Problem(string keys)
+    public string? Problem(string keys) => Problem(keys, Ui.Bulgarian);
+
+    string? Problem(string keys, bool bulgarian)
     {
+        string T(string english, string inBulgarian) => bulgarian ? inBulgarian : english;
+
         if (string.IsNullOrWhiteSpace(keys)) return null; // not set yet
         if (HotkeyText.Normalize(keys) is not { } tidy || Parse(tidy) is null)
             return T("Use Ctrl, Alt or Win together with one other key.", "Използвай Ctrl, Alt или Win заедно с още един клавиш.");
@@ -116,9 +121,9 @@ public sealed class ShortcutKeys : IShortcutBook, IDisposable
 
         if (taken.Contains(keys))
             return T($"Saved, but another program already uses {keys}, so Windows won't give it to me. Try another combination " +
-                     "(Settings > Shortcuts lists them all).",
+                     $"({Ui.Path("Shortcuts")} lists them all).",
                      $"Запазих я, но друга програма вече ползва {keys} и Windows не ми я дава. Пробвай друга комбинация " +
-                     "(всички са в Settings > Shortcuts).");
+                     $"(всички са в {Ui.Path("Shortcuts")}).");
         string done = existing is null ? T($"Done: {keys} now runs “{command}”.", $"Готово: {keys} вече изпълнява „{command}“.")
                                        : T($"Changed: {keys} now runs “{command}”.", $"Смених я: {keys} вече изпълнява „{command}“.");
         return done + (paused ? T(" Shortcuts are paused while a game runs.", " Докато върви игра, комбинациите са спрени.") : "");
@@ -137,11 +142,11 @@ public sealed class ShortcutKeys : IShortcutBook, IDisposable
     {
         var usable = config.Shortcuts.Where(shortcut => shortcut.Keys.Length > 0 && shortcut.Command.Length > 0).ToList();
         if (usable.Count == 0)
-            return T("You don't have any shortcuts yet. Say for example \"make Alt+S open Spotify\", or add them in Settings > Shortcuts.",
-                     "Още нямаш клавишни комбинации. Кажи например „направи Alt+S да отваря Spotify“ или ги добави в Settings > Shortcuts.");
+            return T($"You don't have any shortcuts yet. Say for example \"make Alt+S open Spotify\", or add them in {Ui.Path("Shortcuts")}.",
+                     $"Още нямаш клавишни комбинации. Кажи например „направи Alt+S да отваря Spotify“ или ги добави в {Ui.Path("Shortcuts")}.");
         return T("Your shortcuts:\n", "Комбинациите ти:\n") + string.Join("\n", usable.Select(shortcut =>
             $"• {HotkeyText.Normalize(shortcut.Keys) ?? shortcut.Keys}: {shortcut.Command}" +
-            (Problem(shortcut.Keys) is { } problem ? $" ({problem})" : "")));
+            (Problem(shortcut.Keys, Bulgarian) is { } problem ? $" ({problem})" : "")));
     }
 
     bool Save()

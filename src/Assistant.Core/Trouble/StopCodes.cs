@@ -9,6 +9,9 @@ public sealed record StopCode(uint Code, string Name, string Meaning, string Mea
 /// </summary>
 public static class StopCodes
 {
+    /// <summary>All of them, for the website's help pages (src/Assistant.Web).</summary>
+    public static IReadOnlyCollection<StopCode> All => ByCode.Values;
+
     static readonly Dictionary<uint, StopCode> ByCode = new[]
     {
         new StopCode(0x0A, "IRQL_NOT_LESS_OR_EQUAL", "A driver tried to use memory at a moment when it isn't allowed to, so it's usually a faulty driver.", "Драйвер се е опитал да използва памет в момент, в който не му е позволено. Обикновено значи, че драйверът е с грешка.", "Unplug any device you added recently and see whether it happens again.", "Изключи устройствата, които си добавил наскоро, и виж дали ще се повтори."),

@@ -3,6 +3,7 @@ using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.IO;
 using System.Runtime.InteropServices;
+using Assistant.Core;
 using Assistant.Core.Activity;
 using Assistant.Core.Tools;
 using static Assistant.Core.ReplyLanguage;
@@ -93,16 +94,16 @@ public sealed class WindowCapture(Exclusions exclusions, IReadOnlyCollection<str
     public TextSource TextTarget()
     {
         if (GameMode)
-            return new(IntPtr.Zero, "", "Game mode is on, so I don't read other windows until the game is closed.", false);
+            return new(IntPtr.Zero, "", Ui.T("Game mode is on, so I don't read other windows until the game is closed.", "Върви игра, затова няма да чета други прозорци, докато не я затвориш."), false);
         if (lastWindow is not { } target || !IsWindow(target.Window))
-            return new(IntPtr.Zero, "", "I don't know which window you mean. Mark the text, then right-click me again.", true);
+            return new(IntPtr.Zero, "", Ui.T("I don't know which window you mean. Mark the text, then right-click me again.", "Не знам кой прозорец имаш предвид. Маркирай текста и пак щракни върху мен с десния бутон."), true);
 
         string name = AppNames.Name(target.App);
         if (exclusions.IsExcluded(target.App, target.Title))
-            return new(target.Window, name, "That window is in exclusions.json, so I won't read it.", false);
+            return new(target.Window, name, Ui.T("That window is in exclusions.json, so I won't read it.", "Този прозорец е в exclusions.json, затова няма да го чета."), false);
         if (target.FullscreenGame || Desktop.IsBorderlessFullscreen(target.Window)
             || gameExecutables.Contains(target.App, StringComparer.OrdinalIgnoreCase))
-            return new(target.Window, name, "That window fills the whole screen like a game or a video, so I won't read it.", false);
+            return new(target.Window, name, Ui.T("That window fills the whole screen like a game or a video, so I won't read it.", "Този прозорец е на цял екран като игра или видео, затова няма да го чета."), false);
         return new(target.Window, name, null, true);
     }
 

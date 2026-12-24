@@ -167,11 +167,9 @@ static class Hunt
         check("\"on friday at 9am\" said on Friday evening is next week", When("on friday at 9am", new DateTime(2026, 12, 4, 19, 0, 0)) == "2026-12-11 09:00",
               When("on friday at 9am", new DateTime(2026, 12, 4, 19, 0, 0)));
 
-        // "on Friday at 10" said on Friday at 19:00 is next Friday morning: the "later today" rule (meant for "at 10" and
-        // "today at 10") runs first and turns it into 22:00 tonight, so the "next week" branch is never reached.
+        // "on Friday at 10" said on Friday at 19:00 is next Friday morning, not 22:00 tonight.
         string fridayEvening = When("on friday at 10", new DateTime(2026, 12, 4, 19, 0, 0));
-        bug("when \"on friday at 10\" said on Friday 19:00 is next Friday 10:00 (WhenParser 'later' rule also fires for a weekday)",
-            fridayEvening == "2026-12-11 10:00", $"got {fridayEvening}");
+        check("when \"on friday at 10\" said on Friday 19:00 is next Friday 10:00", fridayEvening == "2026-12-11 10:00", $"got {fridayEvening}");
 
         // Hour 0 is never "pm": "at 00:30" at 10:00 is half past midnight tonight, not 12:30 today.
         string halfPastMidnight = When("at 00:30", tuesday);
@@ -190,6 +188,41 @@ static class Hunt
         // "next friday" said on a Friday is a week away, not today.
         string nextFriday = When("next friday", new DateTime(2026, 12, 4, 8, 0, 0));
         bug("when \"next friday\" said on Friday morning is next week's Friday", nextFriday == "2026-12-11 09:00", $"got {nextFriday}");
+
+        // A bare hour (1-11, no am/pm, no part of the day, not 24-hour writing) is the next time it comes, morning or afternoon,
+        // never 00:00-05:59: "at 3" is the afternoon. A named day: 1-5 the afternoon, 6-11 the morning.
+        var evening = new DateTime(2026, 12, 1, 16, 0, 0);
+        (string Text, DateTime Now, string Want)[] bareHours =
+        [
+            ("at 3", evening, "2026-12-02 15:00"),                 // passed 15:00 today: tomorrow's afternoon
+            ("at 5", evening, "2026-12-01 17:00"),
+            ("at 9", evening, "2026-12-01 21:00"),
+            ("at 3", tuesday, "2026-12-01 15:00"),
+            ("at 11", tuesday, "2026-12-01 11:00"),
+            ("at 3", new DateTime(2026, 12, 1, 2, 0, 0), "2026-12-01 15:00"),
+            ("at 3", new DateTime(2026, 12, 1, 23, 30, 0), "2026-12-02 15:00"),
+            ("at 9", new DateTime(2026, 12, 1, 22, 0, 0), "2026-12-02 09:00"),
+            ("at 3 in the morning", evening, "2026-12-02 03:00"),
+            ("at 3pm", evening, "2026-12-02 15:00"),
+            ("at 03:00", evening, "2026-12-02 03:00"),           // 24-hour writing stays as written
+            ("at 15:00", evening, "2026-12-02 15:00"),
+            ("tomorrow at 3", evening, "2026-12-02 15:00"),
+            ("tomorrow at 9", evening, "2026-12-02 09:00"),
+            ("today at 3", evening, "2026-12-01 15:00"),           // past: refused by the caller, never moved to tomorrow
+            ("днес в 3", evening, "2026-12-01 15:00"),
+            ("today at 9", new DateTime(2026, 12, 1, 22, 0, 0), "2026-12-01 21:00"),
+            ("on friday at 3", tuesday, "2026-12-04 15:00"),
+            ("on friday at 9", tuesday, "2026-12-04 09:00"),
+            ("в 3", evening, "2026-12-02 15:00"),
+            ("в 3 часа", evening, "2026-12-02 15:00"),
+            ("в 5", evening, "2026-12-01 17:00"),
+            ("утре в 3", evening, "2026-12-02 15:00"),
+        ];
+        foreach ((string text, DateTime now, string want) in bareHours)
+        {
+            string got = When(text, now);
+            check($"when \"{text}\" at {now:HH:mm} on {now:dd} Dec is {want}", got == want, $"got {got}");
+        }
     }
 
     static void ReminderChecks(string root, CheckFn check, CheckFn bug)
@@ -212,6 +245,13 @@ static class Hunt
             bg.Contains(": да се обадя на мама"), bg);
         string past = Reply("remind me today at 8am to stretch");
         check("a time already past today (\"today at 8am\" at 10:00) is refused", past.Contains("already passed"), past);
+        // A routine follows the same rule as "tomorrow at 3": "every day at 3" is 15:00, and a 24-hour "03:00" stays 03:00.
+        string daily = RoutineAnswers.TryAnswer("every day at 3 check the mail", new RoutineStore(Path.Combine(root, "routine-3.json")), now) ?? "null";
+        check("a routine \"every day at 3\" is at 15:00", daily.Contains("at 15:00"), daily);
+        string early = RoutineAnswers.TryAnswer("every morning at 5 check the mail", new RoutineStore(Path.Combine(root, "routine-5.json")), now) ?? "null";
+        check("a routine \"every morning at 5\" is at 05:00", early.Contains("at 05:00"), early);
+        string dailyAt03 = RoutineAnswers.TryAnswer("every day at 03:00 check the mail", new RoutineStore(Path.Combine(root, "routine-03.json")), now) ?? "null";
+        check("a routine \"every day at 03:00\" stays at 03:00", dailyAt03.Contains("at 03:00"), dailyAt03);
         check("Describe: a date more than a week away shows the date",
               OrganizerAnswers.Describe(new DateTime(2026, 12, 20, 9, 0, 0), now) == "on Sun 20 Dec at 09:00",
               OrganizerAnswers.Describe(new DateTime(2026, 12, 20, 9, 0, 0), now));

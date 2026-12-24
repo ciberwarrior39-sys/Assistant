@@ -103,6 +103,7 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        Ui.Use("auto"); // for a box shown before config.json is read
 
         // Launching the app twice must not create a second assistant. A second start that came from
         // double-clicking a character file hands the file to the running one instead.
@@ -117,7 +118,7 @@ public partial class App : Application
                 Shutdown();
                 return;
             }
-            MessageBox.Show("The assistant is already running.", "Assistant");
+            MessageBox.Show(Ui.T("The assistant is already running.", "Асистентът вече работи."), "Assistant");
             Shutdown();
             return;
         }
@@ -143,7 +144,7 @@ public partial class App : Application
         catch (Exception ex) when (MainWindow is not CharacterWindow)
         {
             DiagnosticLog.Error("The assistant couldn't start", ex);
-            MessageBox.Show($"The assistant couldn't start: {ex.Message}\n\nDetails are in {DiagnosticLog.FolderPath}", "Assistant");
+            MessageBox.Show(Ui.T($"The assistant couldn't start: {ex.Message}\n\nDetails are in {DiagnosticLog.FolderPath}", $"Асистентът не успя да се стартира: {ex.Message}\n\nПодробностите са в {DiagnosticLog.FolderPath}"), "Assistant");
             Shutdown();
         }
     }
@@ -157,6 +158,7 @@ public partial class App : Application
         AppConfig config = AppConfig.Load(data.ConfigFile);
         appConfig = config;
         configFile = data.ConfigFile;
+        Ui.Use(config.InterfaceLanguage); // before the first window
         Theme.Apply(Resources, config.Appearance); // every window's colors, before the first one opens
 
         // While I play Riot games: with League or Valorant open, only notifications (if Settings tell
@@ -171,8 +173,10 @@ public partial class App : Application
         {
             DiagnosticLog.Info($"{riotOpen} is open; not starting (Close while I play Riot games)");
             if (!e.Args.Contains(StartWithWindows.AutostartArgument))
-                MessageBox.Show("League or Valorant is open, so the assistant won't start " +
-                                "(Settings > Startup and updates > While I play Riot games).\n\nStart it again after you close the game.",
+                MessageBox.Show(Ui.T("League or Valorant is open, so the assistant won't start " +
+                                     $"({Ui.Path("Startup and updates")} > While I play Riot games).\n\nStart it again after you close the game.",
+                                     "Отворен е League или Valorant, затова асистентът няма да се стартира " +
+                                     $"({Ui.Path("Startup and updates")} > Докато играя игри на Riot).\n\nПусни го пак, след като затвориш играта."),
                                 "Assistant");
             Shutdown();
             return;
@@ -192,7 +196,7 @@ public partial class App : Application
         // Full, Balanced or Lite: how heavy the assistant may be on this PC (chosen in setup, changed in Settings).
         PerformanceProfile profile = PerformanceProfile.For(config.Performance);
         Motion.FramesPerSecond = profile.AnimationFps;
-        DiagnosticLog.Info($"Performance profile: {profile.Label}");
+        DiagnosticLog.Info($"Performance profile: {profile.EnglishLabel}");
 
         // Disk space: voices that aren't used go (about 64 MB each), and after a switch to Lite the local model too, if the
         // user agreed (Settings > Performance asked). Both download again when they're wanted.
@@ -321,20 +325,24 @@ public partial class App : Application
         updater.Ready += version =>
         {
             if (updateItem is not null) updateItem.Visibility = Visibility.Visible;
-            bubble.Say($"Version {version} is downloaded. It installs the next time the assistant starts, " +
-                       "or right away from the tray menu: Restart to update.");
+            bubble.Say(Ui.T($"Version {version} is downloaded. It installs the next time the assistant starts, " +
+                            "or right away from the tray menu: Restart to update.",
+                            $"Изтеглих версия {version}. Ще се инсталира при следващото пускане на асистента " +
+                            "или веднага от менюто на иконата до часовника: „Рестартирай за обновяване“."));
         };
         // "Tell me first": a version is out; nothing is downloaded until the user says Install.
         updater.Available += version =>
         {
             if (installItem is not null)
             {
-                installItem.Header = $"Install version {version}";
+                installItem.Header = Ui.T($"Install version {version}", $"Инсталирай версия {version}");
                 installItem.Visibility = Visibility.Visible;
             }
-            bubble.Say($"Version {version} is out. Tray menu > Install version {version} downloads and installs it " +
-                       "(the assistant restarts). Settings > What's new says what's in it once it's installed.");
-            if (character.IsVisible) character.ShowNote($"version {version} is out", TimeSpan.FromSeconds(12), character.OpenChat);
+            bubble.Say(Ui.T($"Version {version} is out. Tray menu > Install version {version} downloads and installs it " +
+                            $"(the assistant restarts). {Ui.Path("What's new")} says what's in it once it's installed.",
+                            $"Излезе версия {version}. Инсталирай я с „Инсталирай версия {version}“ от менюто на иконата до часовника " +
+                            $"(асистентът се рестартира). След това в {Ui.Path("What's new")} пише какво има в нея."));
+            if (character.IsVisible) character.ShowNote(Ui.T($"version {version} is out", $"излезе версия {version}"), TimeSpan.FromSeconds(12), character.OpenChat);
         };
         installUpdate = async () =>
         {
@@ -366,8 +374,10 @@ public partial class App : Application
             if (!hotkey.IsRegistered)
             {
                 DiagnosticLog.Info("Push-to-talk keys could not be registered");
-                bubble.Say($"Push-to-talk is off: {config.PushToTalkKey} is already used by another app or isn't a valid key. " +
-                           "Change pushToTalkKey in config.json and restart.");
+                bubble.Say(Ui.T($"Push-to-talk is off: {config.PushToTalkKey} is already used by another app or isn't a valid key. " +
+                                "Change pushToTalkKey in config.json and restart.",
+                                $"Говоренето с клавиш е изключено: {config.PushToTalkKey} вече се ползва от друга програма или не е валидна клавишна комбинация. " +
+                                "Смени pushToTalkKey в config.json и рестартирай."));
             }
             voice = new VoiceController(hotkey, new SpeechToText(speechModels, profile.SpeechModel, config.SpeechLanguage),
                                         new Speaker(config.VoiceName, config.VoiceRate, piper), bubble, character, mood);
@@ -502,7 +512,7 @@ public partial class App : Application
                 Resources: () => resources.SampleAsync(voice?.SpeechModelLoaded == true, CancellationToken.None),
                 Piper: piper,
                 Backups: backups,
-                Version: updater?.CurrentVersion ?? "development build",
+                Version: updater?.CurrentVersion ?? Ui.T("development build", "версия за разработка"),
                 ShortcutProblem: shortcutKeys.Problem,
                 TestShortcut: shortcut => shortcutKeys.Run(shortcut)));
             settingsWindow.Show();
@@ -536,7 +546,7 @@ public partial class App : Application
                 _ = Dispatcher.InvokeAsync(() =>
                 {
                     mood.Set(Mood.Happy, TimeSpan.FromSeconds(3));
-                    character.ShowNote($"updated to {notes.Version}!", TimeSpan.FromSeconds(20), character.OpenChat);
+                    character.ShowNote(Ui.T($"updated to {notes.Version}!", $"обнових се до {notes.Version}!"), TimeSpan.FromSeconds(20), character.OpenChat);
                 }, DispatcherPriority.ApplicationIdle);
             }
         }
@@ -571,12 +581,12 @@ public partial class App : Application
                     case ModelOfferAnswer.Later:
                         config.ModelOfferLaterUntil = DateTime.Now.AddDays(7);
                         SaveConfig();
-                        offer.Answered("OK, I'll ask again in a week.");
+                        offer.Answered(Ui.T("OK, I'll ask again in a week.", "Добре, ще те питам пак след седмица."));
                         break;
                     default:
                         config.ModelOffersDone = [.. config.ModelOffersDone, offer.Bigger.Name];
                         SaveConfig();
-                        offer.Answered($"OK, staying on {offer.Current.Name}. The tray menu's \"Run setup again\" lets you pick another model.");
+                        offer.Answered(Ui.T($"OK, staying on {offer.Current.Name}. The tray menu's \"Run setup again\" lets you pick another model.", $"Добре, оставам на {offer.Current.Name}. С „Повтори първоначалната настройка“ от менюто на иконата до часовника можеш да избереш друг модел."));
                         break;
                 }
             };
@@ -587,6 +597,18 @@ public partial class App : Application
         bool bubbleWasOpen = false;
         // "Where is the save button?": looks at the window the user was in and rings the control. Never clicks.
         assistant.Guide = new ScreenGuide(windowCapture, character);
+        // "Check my whole PC", and the quiet weekly look: read on this computer; at most the local model sees the results.
+        var health = new Health.HealthCheck(config, Path.Combine(data.Root, "health-state.json"), () => windowCapture.GameMode,
+            profile.LocalModel ? localModel : null, backups,
+            runAction: intent => assistant.Actions!.RunAsync(intent, CancellationToken.None),
+            tell: (reply, note) =>
+            {
+                bubble.Say(reply);
+                if (note.Length > 0 && character.IsVisible) character.ShowNote(note, TimeSpan.FromSeconds(15), character.OpenChat);
+            });
+        var healthTimer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(10) };
+        healthTimer.Tick += async (_, _) => await health.TickAsync();
+        healthTimer.Start();
         assistant.Actions = new WindowsActions(
             searchEngine: () => config.SearchEngine,
             placeFacts: () => memory.Facts(MemoryKind.Places).Select(fact => fact.Text),
@@ -608,6 +630,7 @@ public partial class App : Application
             },
             ownWindow: () => new WindowInteropHelper(character).EnsureHandle(),
             backups: backups,
+            health: health,
             files: fileSearch,
             changeLog: new Assistant.Core.Actions.FileChangeLog(Path.Combine(data.Root, "file-changes.json")),
             askBeforeFileChanges: () => !config.FileChangesWithoutAsking,
@@ -726,7 +749,7 @@ public partial class App : Application
             List<string> apps = popups.CheckForNew();
             if (apps.Count == 0) return;
             DiagnosticLog.Info($"New {apps[0]} pop-up{(gaming ? " during a game" : "")}");
-            string said = $"You've got a new message on {apps[0]}.";
+            string said = Ui.T($"You've got a new message on {apps[0]}.", $"Имаш ново съобщение в {apps[0]}.");
             if (gaming)
             {
                 TellInGame(said);
@@ -742,7 +765,7 @@ public partial class App : Application
         var flashes = new TaskbarFlashes(character);
         flashes.ChatFlashed += app =>
         {
-            if (gaming) TellInGame($"You've got a new message on {app}.");
+            if (gaming) TellInGame(Ui.T($"You've got a new message on {app}.", $"Имаш ново съобщение в {app}."));
         };
 
         // During a game: peek in from the screen's edge, say it, or both (Settings > Voice > During games).
@@ -790,6 +813,7 @@ public partial class App : Application
             assistant.CloudOnly = on;
             handRaiser.Paused = on;
             if (on) screensaver.Stop();
+            if (on) health.Stop();
             if (voice is not null) voice.Paused = on;
             shortcutKeys.Paused = on && config.ShortcutsPauseInGames; // the game gets every key
             if (on) handRaiser.LowerNow();
@@ -854,9 +878,11 @@ public partial class App : Application
         var riotWatch = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
         riotWatch.Tick += async (_, _) =>
         {
+            if (health.Running && RiotGames.RunningProgram() is not null) health.Stop(); // whatever Settings say
             if (!config.QuitForRiotGames || settingsWindow is { IsLoaded: true }) return;
             if (RiotGames.RunningProgram() is not { } riot) return;
             riotWatch.Stop();
+            health.Stop();
             DiagnosticLog.Info($"{riot} opened; {(config.GameNotices == "off" ? "quitting" : "restarting with notifications only")}");
             // A separately installed Ollama keeps running, but without our model in memory.
             using var unload = new CancellationTokenSource(TimeSpan.FromSeconds(3));
@@ -897,7 +923,7 @@ public partial class App : Application
             IReadOnlyList<ReviewCandidate> candidates = review.StartIfDue(today, declined =>
                 WeeklyReview.Propose(activity.Read(today.AddDays(-6), DateTime.Now), memory, declined), now);
             if (now && candidates.Count == 0)
-                bubble.Say("Nothing to review yet. I need a few days of activity first (an app used 3+ hours on 3+ days, for example).");
+                bubble.Say(Ui.T("Nothing to review yet. I need a few days of activity first (an app used 3+ hours on 3+ days, for example).", "Още няма какво да преглеждаме. Първо ми трябват няколко дни активност (например програма, ползвана поне 3 часа в поне 3 дни)."));
             bubble.ShowReview(candidates, (candidate, keptText) =>
             {
                 if (keptText is not null) memory.Add(candidate.Kind, keptText, $"weekly review, {candidate.Evidence}");
@@ -927,30 +953,30 @@ public partial class App : Application
     System.Windows.Forms.NotifyIcon CreateTrayIcon(CharacterWindow character, string dataRoot)
     {
         var menu = new System.Windows.Controls.ContextMenu();
-        menu.Items.Add(TrayEntry("Show assistant", () => character.ShowAgain()));
+        menu.Items.Add(TrayEntry(Ui.T("Show assistant", "Покажи асистента"), () => character.ShowAgain()));
         menu.Items.Add(TrayEntry(TroubleLabel.Text + "…", () => somethingWrong?.Invoke()));
-        menu.Items.Add(TrayEntry("Settings…", () => openSettings?.Invoke()));
-        menu.Items.Add(TrayEntry("Hide for 1 hour", () => character.HideFor(TimeSpan.FromHours(1))));
-        menu.Items.Add(TrayEntry("Open data folder", () => Shell.OpenFolder(dataRoot)));
+        menu.Items.Add(TrayEntry(Ui.T("Settings…", "Настройки…"), () => openSettings?.Invoke()));
+        menu.Items.Add(TrayEntry(Ui.T("Hide for 1 hour", "Скрий за 1 час"), () => character.HideFor(TimeSpan.FromHours(1))));
+        menu.Items.Add(TrayEntry(Ui.T("Open data folder", "Отвори папката с данни"), () => Shell.OpenFolder(dataRoot)));
         menu.Items.Add(new System.Windows.Controls.Separator());
-        menu.Items.Add(TrayEntry("Weekly review now", () => reviewNow?.Invoke()));
-        menu.Items.Add(TrayEntry("Run setup again", RunSetupAgain));
-        menu.Items.Add(TrayEntry("Check for updates", async () =>
+        menu.Items.Add(TrayEntry(Ui.T("Weekly review now", "Седмичен преглед сега"), () => reviewNow?.Invoke()));
+        menu.Items.Add(TrayEntry(Ui.T("Run setup again", "Повтори първоначалната настройка"), RunSetupAgain));
+        menu.Items.Add(TrayEntry(Ui.T("Check for updates", "Провери за обновяване"), async () =>
         {
             if (checkForUpdates is not null) await checkForUpdates();
         }));
-        installItem = TrayEntry("Install update", async () =>
+        installItem = TrayEntry(Ui.T("Install update", "Инсталирай обновяването"), async () =>
         {
             if (installUpdate is not null) await installUpdate();
         });
         installItem.Visibility = Visibility.Collapsed;
         menu.Items.Add(installItem);
-        menu.Items.Add(TrayEntry("What's new", () => openSettingsAt?.Invoke(SettingsWindow.WhatsNewPage)));
-        updateItem = TrayEntry("Restart to update", RestartToUpdate);
+        menu.Items.Add(TrayEntry(Ui.Page("What's new"), () => openSettingsAt?.Invoke(SettingsWindow.WhatsNewPage)));
+        updateItem = TrayEntry(Ui.T("Restart to update", "Рестартирай за обновяване"), RestartToUpdate);
         updateItem.Visibility = Visibility.Collapsed;
         menu.Items.Add(updateItem);
         menu.Items.Add(new System.Windows.Controls.Separator());
-        menu.Items.Add(TrayEntry("Quit", Shutdown));
+        menu.Items.Add(TrayEntry(Ui.T("Quit", "Изход"), Shutdown));
 
         var icon = new System.Windows.Forms.NotifyIcon
         {
@@ -994,7 +1020,7 @@ public partial class App : Application
         if (DateTime.UtcNow - lastErrorShown < TimeSpan.FromMinutes(1)) return;
         lastErrorShown = DateTime.UtcNow;
         MessageBox.Show(
-            $"Something went wrong: {e.Exception.Message}\n\nDetails are in {DiagnosticLog.FolderPath}",
+            Ui.T($"Something went wrong: {e.Exception.Message}\n\nDetails are in {DiagnosticLog.FolderPath}", $"Нещо се обърка: {e.Exception.Message}\n\nПодробностите са в {DiagnosticLog.FolderPath}"),
             "Assistant");
     }
 
@@ -1070,8 +1096,10 @@ public partial class App : Application
                                        or DllNotFoundException or Microsoft.ML.OnnxRuntime.OnnxRuntimeException)
         {
             DiagnosticLog.Error("The wake word couldn't start", ex);
-            bubble.Say("The wake word couldn't start (its small models may not have downloaded). Push-to-talk still works; " +
-                       "I'll try the wake word again the next time I start.");
+            bubble.Say(Ui.T("The wake word couldn't start (its small models may not have downloaded). Push-to-talk still works; " +
+                            "I'll try the wake word again the next time I start.",
+                            "Думата за събуждане не тръгна (може малките ѝ модели да не са се изтеглили). Говоренето с клавиш все още работи; " +
+                            "ще опитам пак с думата за събуждане при следващото стартиране."));
         }
     }
 
@@ -1109,7 +1137,7 @@ public partial class App : Application
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             DiagnosticLog.Error("Some user data couldn't be deleted", ex);
-            MessageBox.Show($"Some files couldn't be deleted (one may be open in another program). You can delete what's left in {root} by hand.", "Assistant");
+            MessageBox.Show(Ui.T($"Some files couldn't be deleted (one may be open in another program). You can delete what's left in {root} by hand.", $"Някои файлове не можаха да се изтрият (може някой да е отворен в друга програма). Останалото в {root} можеш да изтриеш на ръка."), "Assistant");
         }
         Shutdown();
     }
@@ -1172,7 +1200,7 @@ public partial class App : Application
 
         // Chat apps' taskbar flashes (Discord, Viber…), the way messages show up during a game.
         var flashes = new TaskbarFlashes(character);
-        flashes.ChatFlashed += app => Tell($"You've got a new message on {app}.");
+        flashes.ChatFlashed += app => Tell(Ui.T($"You've got a new message on {app}.", $"Имаш ново съобщение в {app}."));
 
         // Finished downloads: only new names in Downloads.
         if (WindowsActions.DownloadsFolder is { } downloads && Directory.Exists(downloads))
@@ -1185,18 +1213,18 @@ public partial class App : Application
                     || name.EndsWith(".part", StringComparison.OrdinalIgnoreCase) || name.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase)) return;
                 if (DateTime.UtcNow - lastDownload < TimeSpan.FromSeconds(10)) return;
                 lastDownload = DateTime.UtcNow;
-                Tell($"Download finished: {(name.Length > 24 ? name[..21] + "…" : name)}");
+                Tell(Ui.T($"Download finished: {(name.Length > 24 ? name[..21] + "…" : name)}", $"Изтеглянето приключи: {(name.Length > 24 ? name[..21] + "…" : name)}"));
             });
             Exit += (_, _) => watcher.Dispose();
         }
 
         // A tray icon, to see what's going on and to quit.
         var menu = new System.Windows.Forms.ContextMenuStrip();
-        menu.Items.Add("Quit", null, (_, _) => Shutdown());
+        menu.Items.Add(Ui.T("Quit", "Изход"), null, (_, _) => Shutdown());
         tray = new System.Windows.Forms.NotifyIcon
         {
             Icon = Shell.TrayIcon(),
-            Text = "Assistant: notifications only (League or Valorant is open)",
+            Text = Ui.T("Assistant: notifications only (League or Valorant is open)", "Асистент: само известия (отворен е League или Valorant)"),
             Visible = true,
             ContextMenuStrip = menu,
         };
@@ -1230,7 +1258,7 @@ public partial class App : Application
             // No new copy: this one keeps running, so it takes the lock back (a later start must still see it).
             DiagnosticLog.Error("Restarting failed", ex);
             singleInstance = new Mutex(true, @"Local\Assistant.SingleInstance", out _);
-            MessageBox.Show("The assistant couldn't restart itself. Quit it and start it again for the new settings.", "Assistant");
+            MessageBox.Show(Ui.T("The assistant couldn't restart itself. Quit it and start it again for the new settings.", "Асистентът не успя да се рестартира сам. Затвори го и го пусни пак, за да влязат новите настройки."), "Assistant");
             return;
         }
         Shutdown();

@@ -1,0 +1,31 @@
+@model ErrorAdvice
+@{
+    bool number = !Model.Code.StartsWith("0x");
+    string name = number ? T("Error ", "Грешка ") + Model.Code : Model.Code;
+    ViewData["Title"] = name + T(": what it means and what to try", ": какво значи и какво да опитате") + " | " + Site.Name;
+    ViewData["Description"] = T(Model.Meaning, Polite.Say(Model.MeaningBg));
+    ViewData["Heading"] = name;
+}
+
+<div class="page">
+    <partial name="_Says" model="@T(Model.Meaning, Polite.Say(Model.MeaningBg))" />
+
+    @if (Model.Code == "1603")
+    {
+        <p>@H("Do you see <code>0x80070643</code> instead? That one is mostly met with Windows' own updates and", "Виждате <code>0x80070643</code>? Този код се среща най-вече при актуализации на самия Windows и")
+           <a href="@Link("help/error/0x80070643")">@T("has its own page", "има отделна страница")</a>.</p>
+    }
+    else if (number)
+    {
+        <p>@T("Windows may also show this error as", "Windows може да покаже същата грешка и като") <code>@($"0x{0x80070000 | uint.Parse(Model.Code):X8}")</code>.</p>
+    }
+
+    <h2>@T("What to try", "Какво да опитате")</h2>
+    <p>@T(Model.Step, Polite.Say(Model.StepBg))</p>
+    @if (Model.SettingsLink is not null)
+    {
+        <p><a href="@Model.SettingsLink">@T("Open this in Settings", "Отворете в Настройки")</a> @T("(works on a Windows PC only)", "(работи само на компютър с Windows)")</p>
+    }
+
+    <p><a href="@Link("help")">@T("Look up another code", "Потърсете друг код")</a></p>
+</div>

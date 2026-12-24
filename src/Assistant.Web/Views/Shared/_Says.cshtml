@@ -1,0 +1,9 @@
+@model string
+@* The top of an inner page: the title, and the blob saying what the page is about. *@
+<div class="says">
+    <h1>@ViewData["Heading"]</h1>
+    <div class="says-row">
+        <partial name="_Blob" model="@((string?)ViewData["Mood"] ?? "")" />
+        <p class="bubble">@Model</p>
+    </div>
+</div>

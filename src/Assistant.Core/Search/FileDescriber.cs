@@ -133,8 +133,8 @@ public static class FileDescriber
     {
         < 1024 => T($"{bytes} bytes", bytes == 1 ? "1 байт" : $"{bytes} байта"),
         < 1024 * 1024 => $"{bytes / 1024.0:0.#} {T("KB", "КБ")}",
-        < 1024L * 1024 * 1024 => $"{bytes / (1024.0 * 1024):0.#} {T("MB", "МБ")}",
-        _ => $"{bytes / (1024.0 * 1024 * 1024):0.##} {T("GB", "ГБ")}",
+        < 1024L * 1024 * 1024 => $"{bytes / (1024.0 * 1024):0.#} {T("MB", "MB")}",
+        _ => $"{bytes / (1024.0 * 1024 * 1024):0.##} {T("GB", "GB")}",
     };
 
     static readonly Dictionary<string, (string, string)> Kinds = new(StringComparer.OrdinalIgnoreCase)

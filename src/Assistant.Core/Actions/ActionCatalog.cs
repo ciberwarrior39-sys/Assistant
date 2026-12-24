@@ -116,8 +116,8 @@ public static class ActionCatalog
 
         new("take_screenshot", "Take a screenshot and save it.", Schema([]), _ => new TakeScreenshot()),
 
-        new("check_pc", "Check this PC and suggest fixes: why it is slow, what fills the disk, why the internet, sound, microphone, camera or printer isn't working, why it restarted, why an app crashes, why updates fail, or a stuck app.",
-            Schema(["about"], Choice("about", "What to check", "speed", "space", "internet", "sound", "microphone", "camera", "printer", "restart", "app_crash", "updates", "stuck_app", "something_else")),
+        new("check_pc", "Check this PC and suggest fixes: why it is slow, what fills the disk, why the internet, sound, microphone, camera or printer isn't working, why it restarted, why an app crashes, why updates fail, a stuck app, or the whole PC (full).",
+            Schema(["about"], Choice("about", "What to check", "speed", "space", "internet", "sound", "microphone", "camera", "printer", "restart", "app_crash", "updates", "stuck_app", "full", "something_else")),
             arguments => Word(arguments, "about") switch
             {
                 "speed" => (ActionIntent?)new PcCheckUp(CheckUpKind.Speed),
@@ -131,6 +131,7 @@ public static class ActionCatalog
                 "app_crash" => new CrashHistoryCheck(),
                 "updates" => new UpdateCheckUp(),
                 "stuck_app" => new StuckAppCheck(),
+                "full" => new PcCheckUp(CheckUpKind.Full),
                 "something_else" => new TroubleMenu(),
                 _ => null,
             }),
@@ -227,6 +228,7 @@ public static class ActionCatalog
         PcCheckUp { Kind: CheckUpKind.Speed } => "Check why the PC is slow",
         PcCheckUp { Kind: CheckUpKind.Space } => "Check what fills the disk",
         PcCheckUp { Kind: CheckUpKind.Internet } => "Check the internet",
+        PcCheckUp { Kind: CheckUpKind.Full } => "Check the whole PC",
         DeviceCheckUp { Kind: DeviceKind.Sound } => "Check the sound",
         DeviceCheckUp { Kind: DeviceKind.Microphone } => "Check the microphone",
         DeviceCheckUp { Kind: DeviceKind.Camera } => "Check the camera",
@@ -278,6 +280,7 @@ public static class ActionCatalog
         PcCheckUp { Kind: CheckUpKind.Speed } => "Провери защо е бавен",
         PcCheckUp { Kind: CheckUpKind.Space } => "Провери какво пълни диска",
         PcCheckUp { Kind: CheckUpKind.Internet } => "Провери интернета",
+        PcCheckUp { Kind: CheckUpKind.Full } => "Провери целия компютър",
         DeviceCheckUp { Kind: DeviceKind.Sound } => "Провери звука",
         DeviceCheckUp { Kind: DeviceKind.Microphone } => "Провери микрофона",
         DeviceCheckUp { Kind: DeviceKind.Camera } => "Провери камерата",

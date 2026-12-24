@@ -1,0 +1,19 @@
+@{ Layout = null; ViewData["Title"] = Site.Name; }
+<!doctype html>
+<html lang="en">
+<head>
+    <partial name="_Head">
+    <script>
+        (function () {
+            var lang = null;
+            try { lang = localStorage.getItem("lang"); } catch (e) {}
+            if (lang !== "en" && lang !== "bg") lang = (navigator.language || "").toLowerCase().indexOf("bg") === 0 ? "bg" : "en";
+            location.replace("/" + lang + "/");
+        })();
+    </script>
+</head>
+<body class="choose">
+    <partial name="_Blob" model="@("")" />
+    <p><a class="get" href="/en/">English</a> <a class="get" href="/bg/" lang="bg">Български</a></p>
+</body>
+</html>

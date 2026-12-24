@@ -36,6 +36,9 @@ public sealed class DataFolder(string root)
     /// <summary>Timers and reminders waiting to go off, so they survive a restart.</summary>
     public string RemindersFile => Path.Combine(Root, "reminders.json");
 
+    /// <summary>How much memory each app took, 7 days, for the check-up's "too heavy for this PC".</summary>
+    public string AppMemoryFile => Path.Combine(Root, "app-memory.json");
+
     /// <summary>Custom characters, one folder each (Settings > Character > Create my own).</summary>
     public string CharactersFolder => Path.Combine(Root, "characters");
 

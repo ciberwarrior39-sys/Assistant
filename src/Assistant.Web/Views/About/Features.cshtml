@@ -1,0 +1,106 @@
+@{
+    ViewData["Title"] = T("Everything it can do", "Всичко, което може") + " | " + Site.Name;
+    ViewData["Description"] = T("What the free Windows helper does: fixes PC problems, finds files, keeps notes and reminders, explains what's on the screen and more.",
+        "Какво прави безплатният помощник за Windows: оправя проблеми с компютъра, намира файлове, пази бележки и напомняния, обяснява какво има на екрана и още.");
+    ViewData["Heading"] = T("What it does", "Какво може");
+    (string Id, string Head, string Text, string[] Say, string Note)[] groups =
+    [
+        ("trouble", T("Something's wrong with the PC", "Нещо не е наред с компютъра"),
+            T("It checks your computer for a slow or full PC, no internet, no sound, camera, microphone or printer trouble, stuck apps, restarts, failed updates and files you can't delete. It explains what it found and offers the fix as a button. A full check-up looks at the whole PC: hardware, Windows, security, apps and newer app versions, with a quick virus scan by Microsoft Defender (you can skip it), and shows a report you can copy. Once a week it also takes a quiet look and speaks up only if something needs attention.",
+              "Проверява защо компютърът е бавен или пълен, защо няма интернет или звук, проблеми с камерата, микрофона и принтера, забили програми, рестартирания, неуспешни актуализации и файлове, които не се трият. Обяснява какво е намерил и предлага решението с бутон. Пълната проверка преглежда целия компютър: хардуер, Windows, сигурност, програми и по-нови версии на програмите, с бързо сканиране за вируси от Microsoft Defender (може да се пропусне), и показва доклад, който можете да копирате. Веднъж седмично прави и тих преглед и се обажда само ако нещо не е наред."),
+            [T("Why is my PC so slow?", "Компютърът ми е бавен"), T("No sound", "Няма звук"), T("I can't delete report.docx", "Не мога да изтрия файла тест.txt"), T("What does error 0x80070005 mean?", "Какво е грешка 0x80070070?"), T("Check my whole PC", "Провери целия компютър"), T("Is my computer healthy?", "Всичко наред ли е с компютъра ми?")],
+            T("Nothing changes until you press a button. An app update may make Windows ask for permission. It can't solve every problem, and it doesn't guess error codes it doesn't know. The full check-up goes online to find newer app versions, and the weekly look can be turned off in Settings > Features.",
+              "Нищо не се променя, докато не натиснете бутон. При обновяване на програма Windows може да поиска разрешение. Не може да реши всеки проблем и не гадае за кодове, които не познава. Пълната проверка се свързва с интернет, за да търси по-нови версии, а седмичният преглед се изключва от „Настройки“ > „Възможности“.")),
+        ("files", T("Find and manage files", "Намиране и подреждане на файлове"),
+            T("It finds files and folders even when you remember the name only roughly. It can also move, rename, copy, zip, unzip and make new ones.",
+              "Намира файлове и папки, дори да помните името само горе-долу. Може също да ги мести, преименува, копира, архивира, разархивира и да създава нови."),
+            [T("Where's my CV?", "Къде ми е CV-то?"), T("Find documents I edited today", "Намери папката със снимки"), T("Move my CV to Documents", "Премести го на работния плот")],
+            T("A change shows you a card first, unless you turn that off. It never overwrites a file, and you can undo it for 7 days. It stays out of Windows' and programs' own folders.",
+              "Преди промяна виждате карта с нея, освен ако не сте го изключили. Никога не презаписва файл и можете да върнете промяната до 7 дни. Не пипа папките на Windows и на програмите.")),
+        ("commands", T("Everyday commands", "Ежедневни команди"),
+            T("It opens apps, folders and websites, changes the volume, controls the music, locks the PC and takes screenshots.",
+              "Отваря програми, папки и сайтове, сменя силата на звука, управлява музиката, заключва компютъра и прави снимки на екрана."),
+            [T("Open Spotify", "Отвори Spotify"), T("Set volume to 30", "Намали звука"), T("Take a screenshot", "Направи скрийншот"), T("Empty the recycle bin", "Изпразни кошчето")],
+            T("It asks before it empties the Recycle Bin.", "Преди да изпразни кошчето, пита.")),
+        ("organize", T("Remember, remind and plan", "Бележки, напомняния и планове"),
+            T("It keeps notes, a to-do list, reminders, timers and facts you ask it to remember. It reads your calendar and mail, and can ask a question for you on a schedule.",
+              "Пази бележки, списък със задачи, напомняния, таймери и неща, които го помолите да запомни. Чете календара и пощата ви и може сам да задава вашите въпроси по разписание."),
+            [T("Remind me to call the bank tomorrow at 5pm", "Напомни ми утре в 9 да се обадя на мама"), T("Add milk to my to-do list", "Добави хляб в списъка"), T("Did Ivan reply?", "Писа ли ми Иван?"), T("Every morning at 8 tell me what's on my calendar today", "Всеки ден в 8 кажи ми какво имам днес")],
+            T("Calendar needs your calendar's private link. Mail needs an app password (a separate password your mail service makes for one program) and doesn't work with Outlook.com. Both are read-only: it can't send mail or add events.",
+              "За календара е нужен личният му линк. За пощата е нужна „парола за приложение“ (отделна парола, която пощенската услуга прави за една програма), а Outlook.com не се поддържа. И двете са само за четене: не може да изпраща писма или да добавя събития.")),
+        ("screen", T("Understand what's on the screen", "Какво има на екрана"),
+            T("It looks at the window you were using and explains it, or draws a ring around the button you need. You can also mark text and ask for a summary, a translation or a check for a scam.",
+              "Поглежда прозореца, в който сте били, и го обяснява, или огражда бутона, който ви трябва. Можете и да маркирате текст и да поискате резюме, превод или проверка за измама."),
+            [T("What does this error mean?", "Къде е бутонът за печат?"), T("Where is the save button?", "Къде е бутонът за запазване?"), T("Is this a scam?", "Това измама ли е?")],
+            T("It looks only when you ask and never clicks for you. Looking at the picture of a window needs the local AI model, so Lite mode can't do it. Its opinion about a scam can be wrong.",
+              "Гледа само когато поискате и никога не натиска вместо вас. За да разгледа прозорец като картинка, му трябва локалният модел, затова в режим Lite не може. Мнението му за измама може да е грешно.")),
+        ("voice", T("Talk to it", "Говорете му"),
+            T("Hold Ctrl+Alt+Space, speak, and let go. It answers out loud. If you turn it on, you can also start by saying “Hey Jarvis”.",
+              "Задръжте Ctrl+Alt+Space, говорете и пуснете. Отговаря на глас. Ако включите тази възможност, можете да започнете и с „Hey Jarvis“."),
+            [T("What time is it?", "Колко е часът?"), T("Set a timer for 5 minutes", "Пусни таймер за 5 минути"), T("What's on my calendar today?", "Какво имам утре в календара?")],
+            T("To speak Bulgarian, choose it in Settings > Voice. Speech is turned into text on your PC and the audio is never saved. The voice tools download the first time you use them.",
+              "За да говорите на български, изберете го в „Настройки“ > „Глас“ (Settings > Voice). Речта се превръща в текст на вашия компютър и звукът никога не се записва. Нужното за гласа се изтегля при първото ползване.")),
+        ("messages", T("Messages from your apps", "Съобщения от програмите ви"),
+            T("It tells you about new notifications from apps such as Discord and Viber, and can read them out loud.",
+              "Казва ви за новите известия от програми като Discord и Viber и може да ги чете на глас."),
+            [T("Any new Discord messages?", "Нови съобщения в Discord?"), T("Any notifications?", "Имам ли известия?")],
+            T("Windows asks you to allow it once. For Viber it can only say that a new message came, not what it says. It can't reply for you.",
+              "Windows веднъж иска разрешение. За Viber казва само, че има ново съобщение, без текста му. Не може да отговаря вместо вас.")),
+        ("games", T("While you play", "Докато играете"),
+            T("In a fullscreen game it hides and frees the graphics card. Chat messages and finished downloads still reach you. For League of Legends and Valorant you can also turn on a notifications-only mode in Settings > Startup and updates.",
+              "При игра на цял екран се скрива и освобождава видеокартата. Съобщенията от чата и завършените изтегляния пак стигат до вас. За League of Legends и Valorant можете да включите и режим само с известия от „Настройки“ > „Стартиране и обновяване“ (Settings > Startup and updates)."),
+            [T("Roll a d20", "Хвърли монета"), T("What time is it?", "Колко е часът?")],
+            T("It never looks at a fullscreen game. Voice is off while you play.",
+              "Никога не гледа игра на цял екран. Докато играете, гласът е изключен.")),
+        ("yours", T("Make it yours", "Направете го ваше"),
+            T("Pick the blob, the robot or the cat, or make a character from your own GIFs and share it as one file. Change its mood colours and size. It can wear seasonal hats and bounce around as a screensaver.",
+              "Изберете топчето, робота или котката, или направете герой от ваши GIF файлове и го споделете като един файл. Сменете цветовете на настроенията и размера му. Носи сезонни шапки и може да подскача по екрана като скрийнсейвър."),
+            [T("Remember my birthday is 14 March", "Запомни, че рожденият ми ден е на 14 март"), T("Make Alt+S open Spotify", "Направи Alt+S да отвори Spotify")],
+            T("You change the look in Settings > Character. On your birthday it puts on a party hat, if you asked it to remember the date.",
+              "Външният вид се сменя в „Настройки“ > „Герой“ (Settings > Character). На рождения ви ден слага празнична шапка, ако сте го помолили да запомни датата.")),
+        ("backups", T("Backups", "Резервни копия"),
+            T("It copies Documents, Desktop and Pictures to a USB drive, an external drive or a folder, and keeps older versions for 30 days.",
+              "Копира „Документи“, работния плот и „Картини“ на флашка, външен диск или в папка и пази старите версии 30 дни."),
+            [T("Back up my files", "Направи резервно копие"), T("When was my last backup?", "Кога беше последното резервно копие?"), T("Copy report.docx to the USB", "Копирай CV-то на флашката")],
+            T("You need a drive or folder to copy to. Files that are only in the cloud are not downloaded for the backup.",
+              "Трябва ви диск или папка, където да копира. Файловете, които са само в облака, не се изтеглят за копието.")),
+        ("chat", T("Chat and questions", "Разговор и въпроси"),
+            T("A small AI model (a program that understands and writes text) runs on your PC. For better conversation you can connect a free online chat with your own key.",
+              "Малък модел с изкуствен интелект (програма, която разбира и пише текст) работи на компютъра ви. За по-добър разговор можете да свържете безплатен онлайн чат със свой ключ."),
+            [T("What's 15% of 80?", "Колко е 15% от 80?"), T("Flip a coin", "Хвърли монета")],
+            T("The local model needs a few GB of disk space and can get facts wrong. The online chat is optional.",
+              "Локалният модел иска няколко GB на диска и може да греши за факти. Онлайн чатът е по избор.")),
+    ];
+}
+
+<div class="page features">
+    <partial name="_Says" model="@T("Say it the way you'd say it to a friend, in English or Bulgarian. My menus and settings come in both languages.",
+                                    "Кажете ми го, както бихте го казали на приятел, на български или английски. Менютата и настройките ми също са на двата езика.")" />
+
+    <nav aria-labelledby="toc">
+        <h2 id="toc">@T("On this page", "На тази страница")</h2>
+        <ul>
+            @foreach (var group in groups)
+            {
+                <li><a href="#@group.Id">@group.Head</a></li>
+            }
+        </ul>
+    </nav>
+
+    @foreach (var group in groups)
+    {
+        <section id="@group.Id">
+            <h2>@group.Head</h2>
+            <p>@group.Text</p>
+            <ul class="says-these">
+                @foreach (string say in group.Say)
+                {
+                    <li>@(Bg ? $"„{say}“" : $"“{say}”")</li>
+                }
+            </ul>
+            <p class="limit">@group.Note</p>
+        </section>
+    }
+
+    <p><a class="get" href="@Link("download")">@T("Download free for Windows", "Изтеглете безплатно")</a></p>
+</div>

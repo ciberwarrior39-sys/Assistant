@@ -11,6 +11,10 @@ namespace Assistant.Core;
 public sealed record DependencyStatus(string Name, bool Ready, string Detail)
 {
     public bool Optional { get; init; }
+
+    // What the bubble decides on: Detail is in the interface's language.
+    public bool NotSetUp { get; init; }
+    public bool ModelMissing { get; init; }
 }
 
 /// <summary>
@@ -32,7 +36,7 @@ public sealed class DependencyService(
     {
         DependencyStatus brain = localModel
             ? await CheckOllamaAsync(ct)
-            : new DependencyStatus("Local model", true, "off (Lite)") { Optional = true };
+            : new DependencyStatus(Ui.T("Local model", "Локален модел"), true, Ui.T("off (Lite)", "изключен (Lite)")) { Optional = true };
         var statuses = new List<DependencyStatus> { brain, CheckFileSearch() };
         foreach (CloudEndpoint endpoint in cloudEndpoints) statuses.Add(await CheckCloudAsync(endpoint, ct));
         return statuses;
@@ -55,33 +59,33 @@ public sealed class DependencyService(
 
             return hasModel
                 ? new DependencyStatus("Ollama", true, Model)
-                : new DependencyStatus("Ollama", false, $"model missing, run: ollama pull {Model}");
+                : new DependencyStatus("Ollama", false, Ui.T($"model missing, run: ollama pull {Model}", $"моделът липсва, изпълни: ollama pull {Model}")) { ModelMissing = true };
         }
         catch (HttpRequestException)
         {
-            return new DependencyStatus("Ollama", false, "not running");
+            return new DependencyStatus("Ollama", false, Ui.T("not running", "не е стартирана"));
         }
         catch (OperationCanceledException)
         {
-            return new DependencyStatus("Ollama", false, "not responding");
+            return new DependencyStatus("Ollama", false, Ui.T("not responding", "не отговаря"));
         }
         catch (Exception ex) when (ex is JsonException or InvalidOperationException)
         {
             // Something else answers at that address (not Ollama's JSON): a status, not a crash of the status check.
-            return new DependencyStatus("Ollama", false, "unexpected answer, check ollamaUrl in config.json");
+            return new DependencyStatus("Ollama", false, Ui.T("unexpected answer, check ollamaUrl in config.json", "неочакван отговор, провери ollamaUrl в config.json"));
         }
     }
 
     DependencyStatus CheckFileSearch() =>
         fileSearch.IsAvailable(out string problem)
-            ? new DependencyStatus(fileSearch.Name, true, "ready")
+            ? new DependencyStatus(fileSearch.Name, true, Ui.T("ready", "готово"))
             : new DependencyStatus(fileSearch.Name, false, problem);
 
     // A cheap authenticated request that tells whether the key works, without using chat quota.
     async Task<DependencyStatus> CheckCloudAsync(CloudEndpoint endpoint, CancellationToken ct)
     {
         if (!endpoint.HasKey)
-            return new DependencyStatus(endpoint.Name, false, "not set up (optional)") { Optional = true };
+            return new DependencyStatus(endpoint.Name, false, Ui.T("not set up (optional)", "не е настроен (по желание)")) { Optional = true, NotSetUp = true };
 
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(TimeSpan.FromSeconds(5));
@@ -92,9 +96,9 @@ public sealed class DependencyService(
             using HttpResponseMessage response = await cloudHttp.SendAsync(request, timeout.Token);
 
             if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
-                return new DependencyStatus(endpoint.Name, false, "key rejected, check config.json");
+                return new DependencyStatus(endpoint.Name, false, Ui.T("key rejected, check config.json", "ключът е отхвърлен, провери config.json"));
             if (response.StatusCode != HttpStatusCode.OK)
-                return new DependencyStatus(endpoint.Name, false, $"error {(int)response.StatusCode}");
+                return new DependencyStatus(endpoint.Name, false, Ui.T($"error {(int)response.StatusCode}", $"грешка {(int)response.StatusCode}"));
             if (endpoint.FallbackModels.Count == 0)
                 return new DependencyStatus(endpoint.Name, true, endpoint.Model);
 
@@ -106,16 +110,16 @@ public sealed class DependencyService(
 
             string? fallback = endpoint.FallbackModels.FirstOrDefault(model => available.Contains(model));
             return fallback is not null
-                ? new DependencyStatus(endpoint.Name, true, $"{fallback} ({endpoint.Model} unavailable)")
-                : new DependencyStatus(endpoint.Name, false, $"{endpoint.Model} unavailable, no fallback model");
+                ? new DependencyStatus(endpoint.Name, true, Ui.T($"{fallback} ({endpoint.Model} unavailable)", $"{fallback} ({endpoint.Model} не е достъпен)"))
+                : new DependencyStatus(endpoint.Name, false, Ui.T($"{endpoint.Model} unavailable, no fallback model", $"{endpoint.Model} не е достъпен, няма резервен модел"));
         }
         catch (HttpRequestException)
         {
-            return new DependencyStatus(endpoint.Name, false, "offline");
+            return new DependencyStatus(endpoint.Name, false, Ui.T("offline", "няма връзка"));
         }
         catch (OperationCanceledException)
         {
-            return new DependencyStatus(endpoint.Name, false, "not responding");
+            return new DependencyStatus(endpoint.Name, false, Ui.T("not responding", "не отговаря"));
         }
     }
 

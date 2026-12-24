@@ -1,0 +1,10 @@
+@model SourcePage
+@{
+    ViewData["Heading"] = T(Model.Heading);
+    ViewData["Title"] = ViewData["Heading"] + " | " + Site.Name;
+    ViewData["Description"] = T(Model.Lead);
+}
+<div class="page legal">
+    <partial name="_Says" model="@(T(Model.Lead))" />
+    @Model.Body
+</div>

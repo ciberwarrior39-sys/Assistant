@@ -239,6 +239,8 @@ public static partial class RoutineAnswers
             if (half == "pm" && hour < 12) hour += 12;
             if (half == "am" && hour == 12) hour = 0;
             if (half.Length == 0 && hour < 12 && day is "evening" or "night" or "вечер") hour += 12;
+            // Like "tomorrow at 3" in WhenParser: 1-5 with no am/pm is the afternoon, unless written 24-hour ("03:00") or it's "every morning at 5".
+            else if (half.Length == 0 && hour is > 0 and < 6 && day is not ("morning" or "сутрин") && !add.Groups["h"].Value.StartsWith('0')) hour += 12;
         }
         else if (day is "morning" or "сутрин") hour = 8;
         else if (day is "evening" or "night" or "вечер") hour = 19;

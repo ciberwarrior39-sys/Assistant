@@ -138,8 +138,8 @@ public sealed class PiperInstall(string folder)
         {
             Directory.CreateDirectory(folder);
             string zip = Path.Combine(folder, "piper.zip");
-            await Downloads.FileAsync(Http, new Uri(EngineZip), zip, "Downloading the voice program", progress, ct, EngineSha256);
-            progress.Report(new SetupProgress("Unpacking", 0, 0));
+            await Downloads.FileAsync(Http, new Uri(EngineZip), zip, Ui.T("Downloading the voice program", "Изтегляне на програмата за гласа"), progress, ct, EngineSha256);
+            progress.Report(new SetupProgress(Ui.T("Unpacking", "Разархивиране"), 0, 0));
             if (Directory.Exists(EngineFolder)) Directory.Delete(EngineFolder, recursive: true);
             ZipFile.ExtractToDirectory(zip, EngineFolder);
             File.Delete(zip);
@@ -150,9 +150,9 @@ public sealed class PiperInstall(string folder)
         string model = ModelPath(voice);
         string source = VoiceBase + voice.Commit + "/" + voice.RepoFolder + "/" + voice.Id + ".onnx";
         if (!File.Exists(model + ".json"))
-            await Downloads.FileAsync(Http, new Uri(source + ".json"), model + ".json", "Downloading the voice", progress, ct, voice.ConfigSha256);
+            await Downloads.FileAsync(Http, new Uri(source + ".json"), model + ".json", Ui.T("Downloading the voice", "Изтегляне на гласа"), progress, ct, voice.ConfigSha256);
         if (!File.Exists(model))
-            await Downloads.FileAsync(Http, new Uri(source), model, $"Downloading the voice ({voice.Label.Replace("Natural: ", "")})", progress, ct,
+            await Downloads.FileAsync(Http, new Uri(source), model, Ui.T($"Downloading the voice ({voice.Label.Replace("Natural: ", "")})", "Изтегляне на гласа"), progress, ct,
                                      voice.ModelSha256);
     }
 

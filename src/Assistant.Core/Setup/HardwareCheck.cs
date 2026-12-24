@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Runtime.InteropServices;
 using Microsoft.Win32;
 
@@ -5,6 +6,8 @@ namespace Assistant.Core.Setup;
 
 public sealed record GpuInfo(string Name, string Vendor, long VramBytes)
 {
+    public string? DriverVersion { get; init; }
+    public DateTime? DriverDate { get; init; }
     public double VramGb => VramBytes / 1024.0 / 1024 / 1024;
 }
 
@@ -36,9 +39,12 @@ public static class HardwareCheck
         if (gpu is { VramGb: >= 3.5 }) return ForCard(gpu, ram);
 
         return new HardwarePlan(gpu, ram, "qwen3.5:0.8b", false, true,
-            (gpu is null ? "No graphics card that can run models was found" : $"{gpu.Name} has too little video memory")
-            + ", so a tiny model (qwen3.5:0.8b) will run on the processor. It's slower and simpler: "
-            + "connecting the free cloud chat on the last page is recommended.");
+            Ui.T((gpu is null ? "No graphics card that can run models was found" : $"{gpu.Name} has too little video memory")
+                 + ", so a tiny model (qwen3.5:0.8b) will run on the processor. It's slower and simpler: "
+                 + "connecting the free cloud chat on the last page is recommended.",
+                 (gpu is null ? "Не открих видеокарта, която може да пуска модели" : $"{gpu.Name} има твърде малко видеопамет")
+                 + ", затова на процесора ще работи съвсем малък модел (qwen3.5:0.8b). Той е по-бавен и по-прост: "
+                 + "препоръчвам да свържеш безплатния облачен чат на стъпка 4."));
     }
 
     /// <summary>The plan for a usable graphics card, with why that model: what the wizard shows first.</summary>
@@ -46,12 +52,17 @@ public static class HardwareCheck
     {
         LocalModelInfo fits = ModelCatalog.Fitting(gpu.VramGb);
         LocalModelInfo? bigger = ModelCatalog.ToTry(gpu.VramGb);
-        string why = $"{gpu.Name} has {gpu.VramGb:0} GB of video memory. {fits.Name} ({fits.DownloadGb:0.0} GB) is the biggest model that "
-                   + "fits in it completely, so it answers from the graphics card alone: quick, and games and other programs stay smooth. "
-                   + "A model that doesn't fit spills over onto the processor, which makes every answer slow.";
+        string why = Ui.T($"{gpu.Name} has {gpu.VramGb:0} GB of video memory. {fits.Name} ({fits.DownloadGb:0.0} GB) is the biggest model that "
+                          + "fits in it completely, so it answers from the graphics card alone: quick, and games and other programs stay smooth. "
+                          + "A model that doesn't fit spills over onto the processor, which makes every answer slow.",
+                          $"{gpu.Name} има {gpu.VramGb:0} GB видеопамет. {fits.Name} ({fits.DownloadGb:0.0} GB) е най-големият модел, който "
+                          + "се събира изцяло в нея, затова отговаря само с видеокартата: бързо, а игрите и другите програми не насичат. "
+                          + "Модел, който не се събира, прелива към процесора и всеки отговор става бавен.");
         if (bigger is not null)
-            why += $" The smarter {bigger.Name} ({bigger.DownloadGb:0.0} GB) might still be quick enough here: after setup, the assistant "
-                 + "offers to time it on this PC and keeps it only if it is.";
+            why += Ui.T($" The smarter {bigger.Name} ({bigger.DownloadGb:0.0} GB) might still be quick enough here: after setup, the assistant "
+                        + "offers to time it on this PC and keeps it only if it is.",
+                        $" По-умният {bigger.Name} ({bigger.DownloadGb:0.0} GB) може все пак да е достатъчно бърз тук: след настройката асистентът "
+                        + "ще предложи да измери скоростта му и ще го задържи само ако е така.");
         return new HardwarePlan(gpu, ram, fits.Name, gpu.Vendor == "AMD", false, why, bigger?.Name);
     }
 
@@ -83,7 +94,11 @@ public static class HardwareCheck
                         },
                     };
                     string provider = adapter.GetValue("ProviderName") as string ?? "";
-                    cards.Add(new GpuInfo(description, Vendor(description + " " + provider), vram));
+                    cards.Add(new GpuInfo(description, Vendor(description + " " + provider), vram)
+                    {
+                        DriverVersion = adapter.GetValue("DriverVersion") as string,
+                        DriverDate = ReadDate(adapter.GetValue("DriverDate") as string),
+                    });
                 }
                 catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException)
                 {
@@ -96,6 +111,10 @@ public static class HardwareCheck
         }
         return cards;
     }
+
+    /// <summary>A driver's date as its entry has it, month first: "1-31-2026".</summary>
+    public static DateTime? ReadDate(string? text) =>
+        DateTime.TryParseExact(text, "M-d-yyyy", CultureInfo.InvariantCulture, DateTimeStyles.None, out DateTime date) ? date : null;
 
     static string Vendor(string text) =>
         text.Contains("NVIDIA", StringComparison.OrdinalIgnoreCase) ? "NVIDIA"

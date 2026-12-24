@@ -87,6 +87,11 @@ public static partial class WhenParser
         // "the day after tomorrow"
         if (text.Contains("day after tomorrow", StringComparison.Ordinal)) day = now.Date.AddDays(2);
 
+        // A bare hour: a time said with no am/pm, no part of the day and no 24-hour writing ("03:00" stays 03:00).
+        bool bare = hour is > 0 and < 12 && meridiem is null && part is null && !leadingZero;
+        bool namedDay = day is not null && (day != now.Date || weekday);
+        if (bare && namedDay && hour <= 5) hour += 12; // "tomorrow at 3" is the afternoon; "tomorrow at 9" the morning
+
         if (hour is null)
         {
             (hour, minute) = part switch
@@ -111,21 +116,21 @@ public static partial class WhenParser
             else if (meridiem is null && part is "afternoon" or "evening" && hour < 12) hour += 12;
         }
 
-        DateTime result = (day ?? now.Date).AddHours(hour!.Value).AddMinutes(minute!.Value);
-
-        // "at 6" or "today at 9" said in the evening means later today (18:00, 21:00), not the morning. Not hour 0 or a
-        // 24-hour "09:00", and not "on friday at 10" said on Friday evening (that is next Friday, below).
-        bool later = result <= now && meridiem is null && part is null && hour is > 0 and < 12 && !leadingZero && !weekday
-                     && (day is null || day == now.Date)
-                     && now.Date.AddHours(hour.Value + 12).AddMinutes(minute.Value) > now;
-        if (later)
-            result = result.AddHours(12);
-        else if (day is null && result <= now)
-            result = result.AddDays(1); // "at 7" when 7 has passed for today: tomorrow
-        else if (weekday && result <= now)
+        // "at 3" said at 16:00 is 15:00 tomorrow, never 03:00 at night. Morning or afternoon, whichever comes next; 1-5 are
+        // always the afternoon. "today at 9" said in the evening is 21:00 today; with "today" it never becomes tomorrow.
+        if (bare && !namedDay)
         {
-            result = result.AddDays(7); // "on friday" said on Friday evening: next week
+            DateTime morning = now.Date.AddHours(hour!.Value).AddMinutes(minute!.Value);
+            DateTime afternoon = morning.AddHours(12);
+            if (hour <= 5) return afternoon > now || day is not null ? afternoon : afternoon.AddDays(1);
+            return morning > now ? morning : afternoon > now || day is not null ? afternoon : morning.AddDays(1);
         }
+
+        DateTime result = (day ?? now.Date).AddHours(hour!.Value).AddMinutes(minute!.Value);
+        if (day is null && result <= now)
+            result = result.AddDays(1); // "18:30" said at 19:00: tomorrow
+        else if (weekday && result <= now)
+            result = result.AddDays(7); // "on friday" said on Friday evening: next week
         return result;
     }
 

@@ -5,6 +5,7 @@ using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Media.Effects;
 using System.Windows.Media.Imaging;
+using Assistant.Core;
 using Assistant.Core.Characters;
 using Assistant.Core.Diagnostics;
 
@@ -54,7 +55,8 @@ public sealed class CustomLook : CharacterLook
             VerticalAlignment = VerticalAlignment.Bottom,
             Child = new TextBlock
             {
-                Text = $"{name}\n\nAdd an Idle animation in Settings > Character",
+                Text = Ui.T($"{name}\n\nAdd a Normal animation in {Ui.Path("Character")}",
+                            $"{name}\n\nДобави анимация „Обикновен“ в {Ui.Path("Character")}"),
                 Foreground = Brushes.White,
                 FontSize = 10,
                 TextWrapping = TextWrapping.Wrap,

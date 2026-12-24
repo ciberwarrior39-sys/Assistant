@@ -19,6 +19,9 @@ public sealed class OllamaProvider(HttpClient http, string model, int contextSiz
 
     public string Name => $"Ollama ({Model})";
 
+    /// <summary>Tokens for the question and the answer together.</summary>
+    public int ContextSize => contextSize;
+
     /// <summary>How long Ollama keeps the model in memory after a request (the performance profile decides).</summary>
     public TimeSpan KeepAlive { get; set; } = TimeSpan.FromMinutes(5);
 
@@ -46,7 +49,7 @@ public sealed class OllamaProvider(HttpClient http, string model, int contextSiz
     public async Task<LlmResponse> ChatAsync(IReadOnlyList<ChatMessage> messages, IReadOnlyList<ToolDefinition> tools, CancellationToken ct)
     {
         JsonObject body = BuildBody(messages, tools);
-        using HttpResponseMessage response = await PostChatAsync(body, ct);
+        using HttpResponseMessage response = await PostAsync("api/chat", body, HttpCompletionOption.ResponseContentRead, ct);
 
         if (!response.IsSuccessStatusCode)
         {
@@ -67,6 +70,47 @@ public sealed class OllamaProvider(HttpClient http, string model, int contextSiz
         }
     }
 
+    /// <summary>
+    /// One question answered as JSON of a given shape (Ollama's "format"). The text comes back as the model wrote it: the
+    /// caller checks it, as a model can ignore the shape or run out of room halfway. Through api/generate: in
+    /// some Ollama versions the chat endpoint ignores "format" for qwen3.5 with thinking off (ollama issue 14645). Streamed, so that a
+    /// slow PC isn't cut off by the HTTP time limit, which then only counts until the first word.
+    /// </summary>
+    public async Task<string> StructuredAsync(string system, string prompt, JsonObject schema, int maxTokens, CancellationToken ct)
+    {
+        var body = new JsonObject
+        {
+            ["model"] = Model,
+            ["system"] = system,
+            ["prompt"] = prompt,
+            ["format"] = schema.DeepClone(),
+            ["stream"] = true,
+            ["keep_alive"] = KeepAliveText,
+            ["options"] = new JsonObject { ["num_ctx"] = contextSize, ["num_predict"] = maxTokens, ["temperature"] = 0 },
+        };
+        using HttpResponseMessage response = await PostAsync("api/generate", body, HttpCompletionOption.ResponseHeadersRead, ct);
+        if (!response.IsSuccessStatusCode)
+            throw new LlmException($"{(int)response.StatusCode}: {ExtractError(await response.Content.ReadAsStringAsync(ct))}");
+
+        var answer = new StringBuilder();
+        using var lines = new StreamReader(await response.Content.ReadAsStreamAsync(ct));
+        try
+        {
+            while (await lines.ReadLineAsync(ct) is { } line)
+            {
+                if (line.Length == 0) continue;
+                using JsonDocument part = JsonDocument.Parse(line);
+                if (part.RootElement.TryGetProperty("error", out _)) throw new LlmException(ExtractError(line));
+                if (part.RootElement.TryGetProperty("response", out JsonElement text)) answer.Append(text.GetString());
+            }
+        }
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException)
+        {
+            throw new LlmException($"Ollama's answer couldn't be read ({ex.GetType().Name})");
+        }
+        return answer.ToString();
+    }
+
     /// <summary>Frees the model's VRAM right away (game mode). It reloads on the next request.</summary>
     public async Task UnloadAsync(CancellationToken ct)
     {
@@ -84,10 +128,12 @@ public sealed class OllamaProvider(HttpClient http, string model, int contextSiz
         }
     }
 
-    async Task<HttpResponseMessage> PostChatAsync(JsonObject body, CancellationToken ct)
+    async Task<HttpResponseMessage> PostAsync(string path, JsonObject body, HttpCompletionOption completion, CancellationToken ct)
     {
+        Task<HttpResponseMessage> Send() => http.SendAsync(new HttpRequestMessage(HttpMethod.Post, path) { Content = AsContent(body) }, completion, ct);
+
         if (sendThinkFlag) body["think"] = false;
-        HttpResponseMessage response = await http.PostAsync("api/chat", AsContent(body), ct);
+        HttpResponseMessage response = await Send();
 
         if (response.StatusCode == HttpStatusCode.BadRequest && sendThinkFlag)
         {
@@ -97,7 +143,7 @@ public sealed class OllamaProvider(HttpClient http, string model, int contextSiz
                 sendThinkFlag = false;
                 body.Remove("think");
                 response.Dispose();
-                response = await http.PostAsync("api/chat", AsContent(body), ct);
+                response = await Send();
             }
         }
         return response;

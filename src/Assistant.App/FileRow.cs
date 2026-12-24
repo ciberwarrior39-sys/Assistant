@@ -1,6 +1,7 @@
 using System.IO;
 using System.Windows;
 using System.Windows.Media;
+using Assistant.Core;
 using Assistant.Core.Search;
 
 namespace Assistant.App;
@@ -40,6 +41,9 @@ public sealed class FileRow(FileHit hit)
         }
     }
 
+    /// <summary>Kind as the badge shows it: extensions stay as they are.</summary>
+    public string KindText => Kind switch { "folder" => Ui.T("folder", "папка"), "file" => Ui.T("file", "файл"), _ => Kind };
+
     public Brush Badge => KindBrush(IsFolder ? "folder" : Kind);
 
     /// <summary>The colour of a kind of file ("docx", "pdf") or "folder": the same on file cards and choice buttons.</summary>
@@ -66,12 +70,13 @@ public sealed class FileRow(FileHit hit)
         {
             DateTime time = hit.Modified;
             int days = (DateTime.Today - time.Date).Days;
+            var culture = Ui.Bulgarian ? System.Globalization.CultureInfo.GetCultureInfo("bg-BG") : System.Globalization.CultureInfo.InvariantCulture;
             return days switch
             {
-                0 => $"today {time:HH:mm}",
-                1 => "yesterday",
-                _ when time.Year == DateTime.Today.Year => time.ToString("d MMM", System.Globalization.CultureInfo.InvariantCulture),
-                _ => time.ToString("d MMM yyyy", System.Globalization.CultureInfo.InvariantCulture),
+                0 => Ui.T($"today {time:HH:mm}", $"днес {time:HH:mm}"),
+                1 => Ui.T("yesterday", "вчера"),
+                _ when time.Year == DateTime.Today.Year => time.ToString("d MMM", culture),
+                _ => time.ToString("d MMM yyyy", culture),
             };
         }
     }

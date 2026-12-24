@@ -67,15 +67,9 @@ public sealed class ChatItem
 
     public Visibility CloudButtonVisibility => CloudQuestion is null ? Visibility.Collapsed : Visibility.Visible;
 
-    /// <summary>The language of the labels under it, when the question (or the reply) doesn't say: text help.</summary>
-    public bool? InBulgarian { get; init; }
-
-    // Labels are read on the UI thread, outside the turn: the item's own words say the language.
-    bool Bulgarian => InBulgarian ?? ReplyLanguage.IsBulgarian(Question ?? Text);
-
-    public string CloudButtonLabel => Found is not null ? (Bulgarian ? "Изпрати намереното, със скрити имена…" : "Send what I found, names hidden…")
-                                    : CloudText is null ? (Bulgarian ? "Реши го с облачния чат…" : "Solve with cloud chat…")
-                                    : (Bulgarian ? "Питай облачния чат…" : "Ask cloud chat instead…");
+    public string CloudButtonLabel => Found is not null ? Ui.T("Send what I found, names hidden…", "Изпрати намереното, със скрити имена…")
+                                    : CloudText is null ? Ui.T("Solve with cloud chat…", "Реши го с облачния чат…")
+                                    : Ui.T("Ask cloud chat instead…", "Питай облачния чат…");
 
     /// <summary>A reworded follow-up: what it was understood as, on the small line under the reply.</summary>
     public string? UnderstoodAs { get; init; }
@@ -113,14 +107,15 @@ public sealed class ChatItem
     public Visibility RateVisibility => Question is null ? Visibility.Collapsed : Visibility.Visible;
 
     /// <summary>"via Groq" when the cloud answered; a note when it was asked but didn't answer; nothing for the app itself.</summary>
-    public string SourceLabel => string.Join("  ·  ", new[] { UnderstoodAs is null ? "" : Bulgarian ? $"разбрано като „{UnderstoodAs}“" : $"understood as \"{UnderstoodAs}\"", Via }
+    public string SourceLabel => string.Join("  ·  ", new[] { UnderstoodAs is null ? "" : Ui.T($"understood as \"{UnderstoodAs}\"", $"разбрано като „{UnderstoodAs}“"), Via }
                                                          .Where(part => part.Length > 0));
 
     string Via => Source switch
     {
         "" or "local" => "",
         _ when Source.Contains("cloud unavailable", StringComparison.Ordinal) =>
-            Bulgarian ? "Облачният чат не отговори, затова отговори локалният модел" : "Cloud chat didn't answer, so the local model did",
-        _ => Bulgarian ? $"чрез {Source}" : $"via {Source}",
+            Ui.T("Cloud chat didn't answer, so the local model did", "Облачният чат не отговори, затова отговори локалният модел"),
+        "cloud chat" => Ui.T("via cloud chat", "чрез облачния чат"),
+        _ => Ui.T($"via {Source}", $"чрез {Source}"),
     };
 }

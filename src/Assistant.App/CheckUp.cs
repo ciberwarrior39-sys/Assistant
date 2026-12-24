@@ -422,11 +422,11 @@ static class CheckUp
 
     // ---- Startup apps -------------------------------------------------------------------------------------------
 
-    sealed record StartupEntry(string Name, string Entry, bool InStartupFolder, bool Enabled, bool Changeable);
+    internal sealed record StartupEntry(string Name, string Entry, bool InStartupFolder, bool Enabled, bool Changeable);
 
     // The current user's Run entries and Startup folder (which this app may switch), then the ones for all users
     // (listed, but switching those needs administrator rights, so Settings > Startup apps does it).
-    static List<StartupEntry> StartupEntries()
+    internal static List<StartupEntry> StartupEntries()
     {
         var entries = new List<StartupEntry>();
         try
@@ -538,7 +538,7 @@ static class CheckUp
         if (installers.Count > 0)
         {
             text.AppendLine(bg
-                ? $"- Стари инсталатори в „Изтегляния“: {installers.Count} ({Mb(installerBytes)}), свалени преди повече от месец. " +
+                ? $"- Стари инсталатори в „Изтегляния“: {installers.Count} ({Mb(installerBytes)}), изтеглени преди повече от месец. " +
                   "Щом програмата е инсталирана, инсталаторът ѝ не трябва."
                 : $"- Old installers in Downloads: {installers.Count} ({Mb(installerBytes)}), downloaded over a month ago. " +
                   "Once a program is installed, its installer isn't needed.");
@@ -780,7 +780,7 @@ static class CheckUp
 
     static string Mb(long bytes) => bytes >= 1L << 30 ? Gb(bytes) : $"{Math.Max(1, bytes >> 20):N0} MB";
 
-    readonly record struct Memory(uint LoadPercent, long TotalBytes, long AvailableBytes)
+    internal readonly record struct Memory(uint LoadPercent, long TotalBytes, long AvailableBytes)
     {
         public long UsedBytes => TotalBytes - AvailableBytes;
 

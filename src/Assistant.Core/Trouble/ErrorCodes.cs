@@ -13,6 +13,9 @@ public sealed record ErrorAdvice(string Code, string Meaning, string MeaningBg, 
 /// </summary>
 public static class ErrorCodes
 {
+    /// <summary>All of them, for the website's help pages (src/Assistant.Web).</summary>
+    public static IReadOnlyCollection<ErrorAdvice> All => ByCode.Values;
+
     static readonly Dictionary<string, ErrorAdvice> ByCode = new[]
     {
         // Windows Update and the Store

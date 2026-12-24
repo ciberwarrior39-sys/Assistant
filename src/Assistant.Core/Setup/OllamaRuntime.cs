@@ -51,9 +51,9 @@ public sealed class OllamaRuntime(HttpClient http)
         foreach (string package in packages)
         {
             string zip = Path.Combine(temp, package);
-            await Downloads.FileAsync(http, new Uri(ReleaseBase + package), zip, $"Downloading {package}", progress, ct);
+            await Downloads.FileAsync(http, new Uri(ReleaseBase + package), zip, Ui.T($"Downloading {package}", $"Изтегляне на {package}"), progress, ct);
 
-            progress.Report(new SetupProgress($"Unpacking {package}", 0, 0));
+            progress.Report(new SetupProgress(Ui.T($"Unpacking {package}", $"Разархивиране на {package}"), 0, 0));
             await Task.Run(() =>
             {
                 Directory.CreateDirectory(Folder);
@@ -68,7 +68,7 @@ public sealed class OllamaRuntime(HttpClient http)
     public async Task StartAsync(CancellationToken ct)
     {
         if (await IsAnsweringAsync(http, EmbeddedUrl, ct)) return;
-        if (!IsInstalled) throw new InvalidOperationException("The app's Ollama isn't installed. Run setup again from the tray menu.");
+        if (!IsInstalled) throw new InvalidOperationException(Ui.T("The app's Ollama isn't installed. Run setup again from the tray menu.", "Ollama на приложението не е инсталирана. Избери „Повтори първоначалната настройка“ от менюто на иконата до часовника."));
 
         Directory.CreateDirectory(ModelsFolder);
         var start = new ProcessStartInfo(Exe, "serve")
@@ -88,7 +88,7 @@ public sealed class OllamaRuntime(HttpClient http)
             if (await IsAnsweringAsync(http, EmbeddedUrl, ct)) return;
             await Task.Delay(500, ct);
         }
-        throw new TimeoutException("The app's Ollama didn't start.");
+        throw new TimeoutException(Ui.T("The app's Ollama didn't start.", "Ollama на приложението не се стартира."));
     }
 
     /// <summary>Stops the embedded Ollama when the app quits.</summary>
@@ -163,13 +163,13 @@ public sealed class OllamaRuntime(HttpClient http)
             using JsonDocument document = JsonDocument.Parse(line);
             JsonElement root = document.RootElement;
             if (root.TryGetProperty("error", out JsonElement error))
-                throw new InvalidOperationException($"Ollama couldn't download {model}: {error.GetString()}");
+                throw new InvalidOperationException(Ui.T($"Ollama couldn't download {model}: {error.GetString()}", $"Ollama не можа да изтегли {model}: {error.GetString()}"));
 
             string status = root.TryGetProperty("status", out JsonElement s) ? s.GetString() ?? "" : "";
             long total = root.TryGetProperty("total", out JsonElement t) && t.TryGetInt64(out long tv) ? tv : 0;
             long done = root.TryGetProperty("completed", out JsonElement c) && c.TryGetInt64(out long cv) ? cv : 0;
             progress.Report(new SetupProgress(status.StartsWith("pulling", StringComparison.Ordinal)
-                ? $"Downloading {model}" : Capitalize(status), done, total));
+                ? Ui.T($"Downloading {model}", $"Изтегляне на {model}") : Ui.T(Capitalize(status), Step(status)), done, total));
         }
     }
 
@@ -216,7 +216,7 @@ public sealed class OllamaRuntime(HttpClient http)
         using HttpResponseMessage response = await http.PostAsJsonAsync(new Uri(url, "api/chat"), body, ct);
         string json = await response.Content.ReadAsStringAsync(ct);
         if (!response.IsSuccessStatusCode)
-            throw new InvalidOperationException($"{model} didn't answer ({(int)response.StatusCode}).");
+            throw new InvalidOperationException(Ui.T($"{model} didn't answer ({(int)response.StatusCode}).", $"{model} не отговори ({(int)response.StatusCode})."));
 
         using JsonDocument document = JsonDocument.Parse(json);
         JsonElement root = document.RootElement;
@@ -239,9 +239,19 @@ public sealed class OllamaRuntime(HttpClient http)
         using var request = new HttpRequestMessage(HttpMethod.Delete, new Uri(url, "api/delete")) { Content = JsonContent.Create(new { model }) };
         using HttpResponseMessage response = await http.SendAsync(request, ct);
         if (!response.IsSuccessStatusCode && response.StatusCode != System.Net.HttpStatusCode.NotFound)
-            throw new InvalidOperationException($"Ollama couldn't delete {model} ({(int)response.StatusCode}).");
+            throw new InvalidOperationException(Ui.T($"Ollama couldn't delete {model} ({(int)response.StatusCode}).", $"Ollama не можа да изтрие {model} ({(int)response.StatusCode})."));
         DiagnosticLog.Info($"Deleted the local model {model}");
     }
+
+    // Ollama's own progress lines, after the download; one it adds later shows as it is.
+    static string Step(string status) => status switch
+    {
+        "verifying sha256 digest" => "Проверка на изтегленото",
+        "writing manifest" => "Записване на модела",
+        "removing any unused layers" => "Почистване",
+        "success" => "Готово",
+        _ => Capitalize(status),
+    };
 
     static string Capitalize(string text) => text.Length == 0 ? text : char.ToUpperInvariant(text[0]) + text[1..];
 }
@@ -289,7 +299,7 @@ public static class Downloads
             if (sha256 is not null && !got.Equals(sha256, StringComparison.OrdinalIgnoreCase))
             {
                 DiagnosticLog.Info($"Download of {source} didn't match: expected SHA-256 {sha256}, got {got}");
-                throw new IOException($"The downloaded {Path.GetFileName(target)} isn't the expected file, so it wasn't used.");
+                throw new IOException(Ui.T($"The downloaded {Path.GetFileName(target)} isn't the expected file, so it wasn't used.", $"Изтегленият {Path.GetFileName(target)} не е очакваният файл, затова не го използвах."));
             }
             File.Move(partial, target, overwrite: true);
         }

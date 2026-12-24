@@ -9,7 +9,7 @@ everything it learns lives in plain files in `Documents\Assistant\`.
 
 ### [⬇ Download for Windows](https://github.com/ciberwarrior39-sys/Assistant/releases/latest/download/DesktopAssistant-win-Setup.exe)
 
-Always the newest version (Windows 10/11, 64-bit, about 90 MB). Or see the
+Always the newest version (Windows 10/11, 64-bit, about 95 MB). Or see the
 [download page](https://ciberwarrior39-sys.github.io/Assistant/) or [all versions](https://github.com/ciberwarrior39-sys/Assistant/releases).
 You don't need "Code > Download ZIP": that's the source code, not the app.
 
@@ -31,7 +31,7 @@ the optional cloud chat.
 
 ### [⬇ Изтегляне за Windows](https://github.com/ciberwarrior39-sys/Assistant/releases/latest/download/DesktopAssistant-win-Setup.exe)
 
-Винаги най-новата версия (Windows 10/11, 64-битов, около 90 MB). Или вижте
+Винаги най-новата версия (Windows 10/11, 64-битов, около 95 MB). Или вижте
 [страницата за изтегляне](https://ciberwarrior39-sys.github.io/Assistant/) или [всички версии](https://github.com/ciberwarrior39-sys/Assistant/releases).
 Не ви трябва „Code > Download ZIP“: това е изходният код, не програмата.
 
@@ -48,8 +48,9 @@ the optional cloud chat.
 
 **Изисквания:** Windows 10 или 11 (64-битов), 8 GB RAM или повече (режим Lite при по-малко), няколко GB свободно място
 за модела. Видеокарта (NVIDIA или AMD, 4 GB+) не е задължителна, но прави локалния ИИ бърз. Интернет е нужен само за
-настройката, обновленията и облачния чат по избор. Програмата е на английски, но разбира имена на файлове и много
-заявки и на български.
+настройката, обновленията, облачния чат по избор и проверките в интернет, които сами поискате. Програмата разбира и
+отговаря на български, а прозорците, настройката, менютата и бележките ѝ също са на български (Настройки > Възможности >
+Език). С „провери целия компютър“ проверява целия компютър и показва доклад.
 
 ## Features
 
@@ -189,13 +190,14 @@ finds files on your computer, and optional free cloud chat handles conversation.
   `намали звука`, `звука на 30`, `пауза`, `следваща песен`, `заключи компютъра`, `тъмен режим`, `направи скрийншот`,
   `изпразни кошчето`. No key presses are simulated: volume goes through Windows' audio interface, media control through
   a Windows command message. "open my CV" isn't an app, folder or website, so file search answers it as before.
-- **Bulgarian answers:** what the app itself answers is in the language of the message (`ReplyLanguage`), buttons included. Settings,
-  menus and the setup are in English only.
+- **Bulgarian:** what the app itself answers is in the language of the message (`ReplyLanguage`), buttons included. The
+  windows, setup, menus, tray and notes are in English or Bulgarian: Settings > Features > Language (same as Windows,
+  English or Български; applies after a restart), also chosen on the first setup page. The list of changes stays in English.
 - **Something's wrong** (English and Bulgarian): the wrench at the top of the chat, the first suggestion in a new chat, the
   tray menu, or saying so ("something's wrong", `нещо не е наред`). It lists everyday problems as buttons, so nobody has
   to know what to type. Each one is checked by code on this computer and answered in plain words, in the language it was
-  asked in, with the fixes as buttons. Nothing changes without a press, nothing needs administrator rights, and nothing
-  goes to a model or the internet. Each can also be asked for:
+  asked in, with the fixes as buttons. Nothing changes without a press. Except for the full check-up (below, the last
+  button), nothing needs administrator rights and nothing goes to a model or the internet. Each can also be asked for:
   - "Word isn't responding" / "an app is stuck" / `програма заби`: finds the stuck window. **I'll wait** or **Close it now**,
     which asks first, because what wasn't saved is lost.
   - "why did my PC restart?" / "I got a blue screen" / "why did Word crash?" / `имах син екран`: read from Windows' own event
@@ -210,6 +212,18 @@ finds files on your computer, and optional free cloud chat handles conversation.
     restart, free space, failed installs, and about 45 error codes in plain words. A code it doesn't know isn't guessed.
   By itself, it says so when an app has been stuck for 20 seconds, and once after the PC stopped unexpectedly (Settings >
   Features). Not during games: there, no program is looked into.
+- **Full check-up** (English and Bulgarian): "check my whole PC", "run a full diagnostic", "is my computer healthy?",
+  `провери целия компютър`, or the last button under Something's wrong. A report window fills in as it goes:
+  - Hardware (processor, memory, disks, graphics, battery, devices, network), Windows, security, backups, crashes,
+    startup apps and apps too heavy for this PC, checked by code.
+  - Newer versions of your apps through winget, with **Update** buttons (goes online; an app's installer may show
+    Windows' permission question).
+  - The local model's opinion (not in Lite mode). The results never go to the cloud.
+  - Microsoft Defender's quick scan, which you can skip. Defender removes what it finds, as always.
+
+  **Copy the report** gives it as plain text. It doesn't start during a game. Once a week it also takes a quiet look by
+  itself (hardware, Windows, security and apps on this PC only; no winget, model or scan) and speaks up only when
+  something needs attention. Settings > Features turns that off.
 - **PC check-up** (English and Bulgarian, answered by code on this computer, nothing sent anywhere):
   - "why is my PC slow?" / "what's using my RAM?" / `компютърът ми е бавен`: what stands out (memory, processor or a full
     system drive), the apps using the most, the apps that start with Windows, and a reminder to restart after a few days.
@@ -362,7 +376,7 @@ finds files on your computer, and optional free cloud chat handles conversation.
 
 On first start (or tray > **Run setup again**) a wizard sets everything up, so nobody downloads anything by hand:
 
-1. **Welcome:** what stays private, and whether to keep the activity log.
+1. **Welcome:** the language (English or Български), what stays private, and whether to keep the activity log.
 2. **Brain:** checks the graphics card and picks the model, listing each with its download size (NVIDIA 4–7 GB:
    `qwen3.5:2b`, 2.7 GB, with the smarter `qwen3.5:4b`, 4.0 GB, to try; 8 GB+: `qwen3.5:4b`; no usable GPU:
    `qwen3.5:0.8b`, 1.3 GB, on the CPU, cloud recommended). On a 4–7 GB card a card in the chat later offers to try 4B:
@@ -399,7 +413,7 @@ Start menu shortcuts; the first start opens the setup wizard.
 - **Start with Windows:** on by default in the installed app (Settings > Features, or Task Manager > Startup apps).
   The icon is the blob (`src\Assistant.App\assistant.ico`), used by the exe, its shortcuts, the tray and the installer.
 - **Uninstall** (Windows Settings > Apps) removes the app, its own Ollama, models and logs (`%LocalAppData%\Assistant`),
-  but keeps `Documents\Assistant`. Settings > Features > "Delete all my data" removes that too.
+  but keeps `Documents\Assistant`. Settings > Privacy and cloud > "Delete all my data" removes that too.
 - **SmartScreen:** the installer isn't code-signed, so Windows shows "Windows protected your PC" the first time.
   Click More info > Run anyway.
 - **Download link and page:** the README's download link always points at the newest
@@ -419,6 +433,27 @@ script near the end of `docs/index.html`:
   in the repository's Discussions tab.
 - **Private feedback** (`feedbackForm`): the share link of a free form (for example Tally) for people without a
   GitHub account. Only you see the answers.
+
+## The new website (goes live with 1.0.0)
+
+`src\Assistant.Web` is the site that replaces the download page: ASP.NET Core MVC, in English and Bulgarian. Until then
+`docs\index.html` stays the live page, and nothing publishes the new one.
+
+```
+dotnet run --project src\Assistant.Web
+dotnet run --project src\Assistant.Web -- --export ..\..\publish\site
+```
+
+The first command shows it at http://localhost:5000. The second saves every page as a plain file in `publish\site`
+(the path counts from `src\Assistant.Web`), so any free host that only serves files can hold it; it stops with an error if
+a link leads nowhere. The files expect to be at the top of an
+address (`name.pages.dev`), not in a folder of one.
+
+- The name, the download link and the address are in `Site.cs`. With `Address` filled in, the export also writes the
+  sitemap and the tags search engines use to tell the two languages apart.
+- Error codes, blue screens and What's new come from the app's own code and `CHANGELOG.md`. Privacy and code signing
+  are read from `docs\*.html`, so change them there.
+- Its fonts, Unbounded and Onest, are under the SIL Open Font License 1.1 (`wwwroot\fonts`).
 
 ## License
 

@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using System.Windows;
+using Assistant.Core;
 using Assistant.Core.Memory;
 
 namespace Assistant.App;
@@ -13,7 +14,7 @@ public sealed class ReviewItem(ReviewCandidate candidate) : INotifyPropertyChang
     bool isOpen = true;
 
     public ReviewCandidate Candidate { get; } = candidate;
-    public string Evidence => $"Why: {Candidate.Evidence}";
+    public string Evidence => $"{Assistant.Core.Ui.T("Why", "Защо")}: {Candidate.Evidence}";
 
     /// <summary>The user can reword it before keeping.</summary>
     public string Fact

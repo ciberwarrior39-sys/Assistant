@@ -200,14 +200,14 @@ public sealed partial class CharacterPacks(string folder)
     /// </summary>
     public static string? Check(IReadOnlyList<string> files)
     {
-        if (files.Count == 0) return "No file was chosen.";
+        if (files.Count == 0) return Ui.T("No file was chosen.", "Не е избран файл.");
         var kinds = files.Select(file => Path.GetExtension(file).ToLowerInvariant()).Distinct().ToList();
-        if (kinds.Any(kind => kind is not (".gif" or ".png"))) return "Only .gif and .png files can be used.";
-        if (kinds.Count > 1) return "Choose either one GIF, or PNG frames, not both.";
-        if (kinds[0] == ".gif" && files.Count > 1) return "Choose one GIF per mood (or several PNG frames).";
-        if (files.Count > MaxFrames) return $"That's {files.Count} frames; up to {MaxFrames} fit in one mood.";
+        if (kinds.Any(kind => kind is not (".gif" or ".png"))) return Ui.T("Only .gif and .png files can be used.", "Може да се ползват само .gif и .png файлове.");
+        if (kinds.Count > 1) return Ui.T("Choose either one GIF, or PNG frames, not both.", "Избери или един GIF, или PNG кадри, не и двете.");
+        if (kinds[0] == ".gif" && files.Count > 1) return Ui.T("Choose one GIF per mood (or several PNG frames).", "Избери по един GIF за настроение (или няколко PNG кадъра).");
+        if (files.Count > MaxFrames) return Ui.T($"That's {files.Count} frames; up to {MaxFrames} fit in one mood.", $"Това са {files.Count} кадъра, а в едно настроение се побират до {MaxFrames}.");
         if (files.FirstOrDefault(file => new FileInfo(file).Length > MaxFileBytes) is { } big)
-            return $"{Path.GetFileName(big)} is over {MaxFileBytes / 1024 / 1024} MB.";
+            return Ui.T($"{Path.GetFileName(big)} is over {MaxFileBytes / 1024 / 1024} MB.", $"{Path.GetFileName(big)} е над {MaxFileBytes / 1024 / 1024} MB.");
         return null;
     }
 

@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using System.Windows;
+using Assistant.Core;
 using Assistant.Core.Setup;
 
 namespace Assistant.App;
@@ -21,12 +22,15 @@ public sealed class ModelOfferItem(LocalModelInfo current, LocalModelInfo bigger
     public LocalModelInfo Current => current;
     public LocalModelInfo Bigger => bigger;
 
-    public string Title => "A smarter local model may fit this PC";
+    public string Title => Ui.T("A smarter local model may fit this PC", "Този компютър може да поеме по-умен локален модел");
 
-    public string Text =>
+    public string Text => Ui.T(
         $"{bigger.Name} ({bigger.DownloadGb:0.0} GB) understands more than your {current.Name} ({current.DownloadGb:0.0} GB), but it's " +
         "bigger. I can download it and time it on this PC: if it answers quickly enough, I switch to it and delete " +
-        $"{current.Name}; if not, I delete the download and nothing changes.";
+        $"{current.Name}; if not, I delete the download and nothing changes.",
+        $"{bigger.Name} ({bigger.DownloadGb:0.0} GB) разбира повече от сегашния ти {current.Name} ({current.DownloadGb:0.0} GB), но е " +
+        "по-голям. Мога да го изтегля и да измеря скоростта му тук: ако отговаря достатъчно бързо, минавам на него и изтривам " +
+        $"{current.Name}; ако не, изтривам изтегленото и нищо не се променя.");
 
     public Visibility AskingVisibility => asking ? Visibility.Visible : Visibility.Collapsed;
     public Visibility WorkingVisibility => working ? Visibility.Visible : Visibility.Collapsed;

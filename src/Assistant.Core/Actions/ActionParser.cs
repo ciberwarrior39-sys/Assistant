@@ -245,6 +245,7 @@ public static partial class ActionParser
     {
         if (text.Length > 120) return null;
         bool bg = ReplyLanguage.Bulgarian || ReplyLanguage.IsBulgarian(text);
+        if (First(text, FullCheck)) return new PcCheckUp(CheckUpKind.Full, bg);
         // "speed test", "how fast is my internet": measured straight away. "My internet speed is so slow" is a complaint,
         // so it gets the whole check-up (which offers the speed test too).
         if (SpeedRequest().IsMatch(text) && !Complaint().IsMatch(text)) return new SpeedTest(bg);
@@ -254,6 +255,52 @@ public static partial class ActionParser
         if (SpeedCheck().IsMatch(text)) return new PcCheckUp(CheckUpKind.Speed, bg);
         return null;
     }
+
+    // "check my whole PC", "is my computer healthy?", „пълна проверка“: the full check-up. The whole message has to say it.
+    // "Check my PC" alone stays the speed check-up, and a "scan" with viruses or files in it isn't one of these.
+    const string ThisPc = @"(?:(?:(?:my|the|this)\s+)?(?:pc|computer|laptop)|my\s+(?:machine|system))";
+    const string WholePc = @"(?:(?:my|the|this)\s+)?(?:whole|entire|full|complete)\s+(?:pc|computer|laptop|machine|system)";
+    const string ForProblems = @"\s+for\s+(?:any\s+|all\s+)?(?:problems?|issues?|errors?|faults?|anything\s+wrong)";
+    const string Thorough = @"(?:full|complete|thorough|comprehensive|proper|general|overall)";
+    const string DoA = @"(?:(?:run|do|start|make|perform|give\s+(?:me|it|my\s+(?:pc|computer|laptop))|i\s+(?:want|need)|i['’]d\s+like)\s+)";
+    const string Healthy = @"(?:healthy|ok|okay|fine|all\s*right|in\s+(?:good|ok|okay)\s+(?:shape|health|condition))";
+    const string CheckIf = @"(?:check|see|tell\s+me|find\s+out)\s+(?:if|whether)\s+";
+    const string ThisPcBg = @"(?:(?:моя|моят|този|тоя)\s+)?(?:компютър(?:а|ът|ят)?|лаптоп(?:а|ът|ят)?|пц(?:-то)?)(?:\s+ми)?";
+    const string WholePcBg = $@"(?:целия|целият|цялата|цялото)\s+(?:ми\s+|си\s+)?{ThisPcBg}";
+    const string CheckBg = @"(?:провери|прегледай|сканирай|тествай|диагностицирай|анализирай)(?:ш|л|ла)?\s+(?:ми\s+)?";
+    const string ForProblemsBg = @"\s+за\s+(?:някакви\s+|всякакви\s+)?(?:проблеми?|грешки|неизправности|повреди)";
+    const string DoABg = @"(?:(?:направи|пусни|стартирай|започни|извърши|искам|трябва\s+ми)\s+(?:ми\s+)?(?:една\s+)?)";
+    const string CheckIfBg = @"(?:провери|виж|кажи(?:\s+ми)?)\s+дали\s+";
+    const string FineBg = @"(?:наред|добре|ок|окей|здрав|изправен|в\s+(?:ред|изправност|добро\s+(?:състояние|здраве)))";
+
+    static readonly Regex[] FullCheck =
+    [
+        // "check my whole PC", "scan my PC for problems", "diagnose my laptop", "check my computer's health"
+        new($@"^(?:check|scan|test|inspect|examine|diagnose|analy[sz]e|look\s+(?:over|through)|go\s+(?:over|through))\s+(?:out\s+)?(?:{WholePc}(?:{ForProblems})?|(?:all\s+of|everything\s+(?:on|in|about))\s+{ThisPc}|{ThisPc}{ForProblems}|{ThisPc}\s+(?:fully|completely|thoroughly))$", Options),
+        new($@"^diagnose\s+{ThisPc}$|^check\s+(?:{ThisPc}(?:['’]?s)?\s+health|the\s+health\s+of\s+{ThisPc})$", Options),
+        // "full check-up", "run a full diagnostic (on my PC)", "run diagnostics", "PC health check"
+        new($@"^{DoA}?(?:an?\s+|the\s+)?{Thorough}\s+(?:(?:pc|computer|laptop|system|hardware|health)\s+)*(?:check-?\s?up|diagnostics?|diagnosis|diagnostic\s+(?:test|check))(?:\s+(?:of|on|for)\s+(?:{ThisPc}|{WholePc}))?$", Options),
+        new($@"^{DoA}?(?:an?\s+|the\s+)?{Thorough}\s+(?:health\s+)?(?:(?:pc|computer|laptop|system)\s+(?:health\s+)?check|check\s+(?:of|on|for)\s+(?:{ThisPc}|{WholePc}))$", Options),
+        new($@"^{DoA}(?:an?\s+|the\s+|some\s+)?(?:diagnostics?|diagnosis|diagnostic\s+(?:test|check)|(?:health\s+)?check-?\s?up|health\s+check)\s+(?:of|on|for)\s+(?:{ThisPc}|{WholePc})$|^(?:run|do|start)\s+(?:an?\s+|the\s+|some\s+)?diagnostics?$", Options),
+        new($@"^{DoA}?(?:an?\s+|the\s+)?(?:pc|computer|laptop|system)\s+(?:diagnostics?|diagnosis|health\s+(?:check(?:-?\s?up)?|report))$|^check-?\s?up\s+(?:of|on|for)\s+{WholePc}$", Options),
+        // "is my computer healthy?", "is everything OK with my PC?", "does my laptop have any problems?"
+        new($@"^(?:is\s+{ThisPc}|{CheckIf}{ThisPc}\s+is)\s+(?:still\s+|really\s+)?{Healthy}$", Options),
+        new($@"^(?:is\s+everything|{CheckIf}everything(?:\s+is|['’]s))\s+{Healthy}\s+(?:with|on|in)\s+{ThisPc}$", Options),
+        new($@"^how\s+(?:healthy\s+is\s+{ThisPc}|(?:is|['’]s)\s+{ThisPc}(?:['’]s\s+health|\s+doing))$|^how['’]s\s+{ThisPc}(?:['’]s\s+health|\s+doing)$", Options),
+        new($@"^(?:(?:are|is)\s+there\s+(?:any\s+(?:problems?|issues?)|any\s*thing\s+wrong)\s+(?:with|on|in)\s+{ThisPc}|does\s+{ThisPc}\s+have\s+(?:any\s+)?(?:problems|issues))$", Options),
+
+        // „провери целия компютър“, „провери компютъра за проблеми“, „провери всичко по компютъра“
+        new($@"^{CheckBg}(?:{WholePcBg}(?:{ForProblemsBg})?|(?:изцяло|напълно|цялостно)\s+{ThisPcBg}|{ThisPcBg}(?:{ForProblemsBg}|\s+(?:изцяло|напълно|цялостно|целия))|всичко\s+(?:на|по|в|във)\s+{ThisPcBg}|(?:здравето|състоянието)\s+на\s+{ThisPcBg})$", Options),
+        new($@"^диагностицирай\s+{ThisPcBg}$", Options),
+        // „пълна проверка“, „направи диагностика на компютъра“
+        new($@"^{DoABg}?(?:пълна|цялостна|обща|подробна|основна)(?:та)?\s+(?:проверка|диагностика)(?:\s+(?:на|за)\s+(?:{ThisPcBg}|{WholePcBg}))?$", Options),
+        new($@"^{DoABg}диагностика$|^{DoABg}?диагностика\s+на\s+(?:{ThisPcBg}|{WholePcBg})$|^{DoABg}?проверка\s+на\s+{WholePcBg}$", Options),
+        // „всичко наред ли е с компютъра ми?“, „здрав ли е компютърът ми?“, „има ли проблеми с лаптопа?“
+        new($@"^(?:всичко\s+(?:{FineBg}\s+ли\s+е|ли\s+е\s+{FineBg}|{FineBg}\s+е\s+ли)|{FineBg}\s+ли\s+е\s+всичко|{CheckIfBg}всичко\s+е\s+{FineBg})\s+(?:с|със|в|на|по)\s+{ThisPcBg}$", Options),
+        new($@"^(?:{FineBg}\s+ли\s+е\s+{ThisPcBg}|{ThisPcBg}\s+{FineBg}\s+ли\s+е|{CheckIfBg}{ThisPcBg}\s+е\s+{FineBg})$", Options),
+        new($@"^(?:има\s+ли|дали\s+има)\s+(?:някакви\s+|някакъв\s+|нещо\s+)?(?:проблеми?|нередно|грешки)\s+(?:с|със|в|на|по)\s+{ThisPcBg}$|^{ThisPcBg}\s+има\s+ли\s+(?:някакви\s+)?проблеми$", Options),
+        new($@"^как\s+е\s+(?:здравето|състоянието)\s+на\s+{ThisPcBg}$|^как\s+е\s+{ThisPcBg}$", Options),
+    ];
 
     [GeneratedRegex("""
         \b(?:pc|computer|laptop|windows|system)\b.*\b(?:slow|slower|slowly|lags?|lagging|laggy|sluggish|freez\w*|hangs|hanging|stutter\w*)\b

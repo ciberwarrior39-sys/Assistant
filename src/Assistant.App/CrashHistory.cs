@@ -67,8 +67,14 @@ static class CrashHistory
         return found is { Count: > 0 } ? found[0].Time : null;
     }
 
-    static async Task<List<CrashedApp>?> CrashedAsync(CancellationToken ct) =>
-        await ReadAsync("Application", Crashes, ct) is { } events ? await Task.Run(() => CrashReport.Crashed(events, Description), ct) : null;
+    /// <summary>The full check-up's look further back: the restarts and stops of the last days, or null when the log can't be read.</summary>
+    internal static async Task<List<PcStop>?> StopsAsync(int days, CancellationToken ct) =>
+        await ReadAsync("System", Within(Stops, days), ct) is { } events ? CrashReport.Stops(events) : null;
+
+    static string[] Within(string[] queries, int days) => [.. queries.Select(query => query.Replace(TwoWeeks, $"TimeCreated[timediff(@SystemTime) <= {days * 86_400_000L}]"))];
+
+    internal static async Task<List<CrashedApp>?> CrashedAsync(CancellationToken ct, int days = CrashReport.Days) =>
+        await ReadAsync("Application", Within(Crashes, days), ct) is { } events ? await Task.Run(() => CrashReport.Crashed(events, Description), ct) : null;
 
     // Null when the log can't be read or takes too long.
     static async Task<List<LogEvent>?> ReadAsync(string log, string[] queries, CancellationToken ct)

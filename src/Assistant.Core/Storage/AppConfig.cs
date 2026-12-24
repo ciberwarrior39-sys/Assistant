@@ -15,6 +15,10 @@ public sealed class AppConfig
     // Set by the setup wizard. Until it has run, the wizard opens at startup.
     public bool SetupDone { get; set; }
 
+    // The language of windows, menus and notes: "auto" (Windows' own), "en" or "bg". Applies from the next start.
+    // Answers in the chat follow the language of the message instead.
+    public string InterfaceLanguage { get; set; } = "auto";
+
     // The local brain. Embedded: the app's own copy of Ollama, started by the app on its own port
     // (%LocalAppData%\Assistant\ollama). Otherwise an Ollama the user installed, at ollamaUrl.
     public bool OllamaEmbedded { get; set; }
@@ -117,6 +121,9 @@ public sealed class AppConfig
     // unexpectedly. LastStopNoted: the start of Windows that note was last about, so it's said once.
     public bool NoticeTrouble { get; set; } = true;
     public string LastStopNoted { get; set; } = "";
+
+    // A quiet look at the PC's health once a week, on this PC only; it speaks up only when something needs attention.
+    public bool WeeklyHealthCheck { get; set; } = true;
 
     // Moving, renaming and making files from the chat: false (manual) shows a card to confirm each one first; true
     // (automatic) does it right away. Either way there's an Undo button, for 7 days.

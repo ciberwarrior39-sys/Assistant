@@ -26,7 +26,7 @@ static partial class More
             check("bg: the zip card", NoEnglish(card) && card.Contains("4 програми или скрипта") && card.Contains("и още 1") && card.Contains("прилича на документ"), card);
             check("bg: a zip that isn't unpacked", ZipSafety.Inspect([("../x", 1, 1)]).Danger is { } danger && NoEnglish(danger));
             check("bg: one and several in a backup",
-                  one.Summary().Contains("1 нов или променен файл (3 МБ)") && one.Summary().Contains("1 зает,")
+                  one.Summary().Contains("1 нов или променен файл (3 MB)") && one.Summary().Contains("1 зает,")
                   && two.Summary().Contains("2 нови или променени файла") && two.Summary().Contains("2 заети"), one.Summary() + " | " + two.Summary());
             check("bg: the summary kept in English stays English", one.Summary(false) == english, one.Summary(false));
         }

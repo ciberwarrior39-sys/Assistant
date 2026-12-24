@@ -1,0 +1,95 @@
+@{
+    ViewData["Title"] = T("Download for Windows", "Изтегляне за Windows") + " | " + Site.Name;
+    ViewData["Description"] = T("Download the free Windows helper: how to install it, what your PC needs, answers to common questions and reviews.",
+        "Изтеглете безплатния помощник за Windows: как се инсталира, какво е нужно на компютъра, чести въпроси и отзиви.");
+    ViewData["Heading"] = T("Download", "Изтегляне");
+    ViewData["Mood"] = "found";
+}
+
+<div class="page">
+    <partial name="_Says" model="@T("I'm free. Installing me needs no administrator rights, and most of the time goes on downloading.",
+                                    "Безплатен съм. Инсталирането не иска администраторски права и повечето време отива за изтегляне.")" />
+
+    <p><a class="get" href="@Site.Installer">@T("Download free for Windows", "Изтеглете безплатно")</a></p>
+    <p class="limit" data-facts>
+        @T("For Windows 10 and 11, 64-bit.", "За Windows 10 и 11, 64-битов.")
+        <span data-version hidden>@T("Version", "Версия") <span></span>.</span>
+        <span data-size hidden>@T("Size:", "Размер:") <span></span> MB.</span>
+        <span data-total hidden>@T("Installer downloads so far:", "Изтегляния на инсталатора досега:") <span></span>.</span>
+        <a href="@Site.Releases">@T("All versions", "Всички версии")</a>
+    </p>
+
+    <h2 id="install">@T("How to install it", "Как се инсталира")</h2>
+    <ol class="steps">
+        <li><div>@H("Download and open <code>DesktopAssistant-win-Setup.exe</code>.", "Изтеглете и отворете <code>DesktopAssistant-win-Setup.exe</code>.")</div></li>
+        <li><div>@H("If Windows says “Windows protected your PC”, click <b>More info</b>, then <b>Run anyway</b>.", "Ако Windows покаже „Windows protected your PC“, натиснете <b>More info</b> (Повече информация), после <b>Run anyway</b> (Изпълни въпреки това).")</div></li>
+        <li><div>@T("Follow the setup, in English or Bulgarian (you choose on the first page). It checks your PC, shows which AI model fits it and how big it is, downloads it and asks a few questions.",
+                    "Следвайте стъпките на български или английски (избирате на първата страница). Програмата проверява компютъра, показва кой модел с изкуствен интелект е подходящ и колко е голям, изтегля го и задава няколко въпроса.")</div></li>
+        <li><div>@T("The character appears in the corner of the screen. Click it to chat. It also gets shortcuts on the desktop and in the Start menu, and starts with Windows unless you turn that off.",
+                    "Топчето се появява в ъгъла на екрана. Щракнете върху него, за да си пишете. Добавят се преки пътища на работния плот и в менюто „Старт“. Програмата се стартира заедно с Windows, освен ако не изключите това.")</div></li>
+    </ol>
+
+    <h2 id="warning">@T("The “Windows protected your PC” warning", "Предупреждението „Windows защити вашия компютър“")</h2>
+    <p>@T("Windows shows it for new apps that don't have a paid code-signing certificate (a paid proof of who made the app). This app doesn't have one yet. The source code is public, so anyone can check what it does.",
+          "Windows го показва за нови програми без платен сертификат за подписване (платено доказателство кой е направил програмата). Тази програма още няма такъв. Изходният код е публичен и всеки може да провери какво прави тя.")
+       <a href="@Site.Repo">@T("See the code", "Вижте кода")</a></p>
+    <div class="warning" role="img" aria-label="@T("Drawing of the warning: click More info, then Run anyway.", "Рисунка на предупреждението: натиснете More info, после Run anyway.")">
+        <strong>Windows protected your PC</strong>
+        Microsoft Defender SmartScreen prevented an unrecognized app from starting.<br>
+        <u class="mark">More info</u>
+        <div><span class="mark">Run anyway</span><span>Don't run</span></div>
+    </div>
+    <p class="limit">@T("This is a simplified drawing. Run anyway appears after you click More info. On some new Windows 11 PCs, Smart App Control blocks unsigned apps and there is no Run anyway button. You can turn it off in Windows Security > App & browser control, but that lowers your protection for other apps too, and you may not be able to turn it back on without resetting Windows.",
+                        "Това е опростена рисунка. Бутонът Run anyway се появява, след като натиснете More info. На някои нови компютри с Windows 11 функцията Smart App Control блокира неподписани програми и бутон Run anyway няма. Можете да я изключите от „Защита в Windows“ > „Управление на приложения и браузъри“, но това намалява защитата и за другите програми, а после може да не успеете да я включите отново, без да нулирате Windows.")</p>
+
+    <h2 id="requirements">@T("What your PC needs", "Какво е нужно на компютъра")</h2>
+    <table>
+        <tr><th scope="row">@T("System", "Система")</th><td>@T("Windows 10 or 11, 64-bit.", "Windows 10 или 11, 64-битов.")</td></tr>
+        <tr><th scope="row">@T("Memory", "Памет")</th><td>@T("8 GB of RAM or more. On less, choose Lite mode in the setup: it has no local AI model and can't look at your screen.",
+                                                            "8 GB RAM или повече. При по-малко изберете режим Lite в настройката: в него няма локален модел и програмата не може да разглежда екрана ви.")</td></tr>
+        <tr><th scope="row">@T("Graphics card", "Видеокарта")</th><td>@T("Not required. An NVIDIA or AMD card with 4 GB or more makes the local AI fast.",
+                                                                        "Не е задължителна. Карта на NVIDIA или AMD с 4 GB или повече прави локалния изкуствен интелект бърз.")</td></tr>
+        <tr><th scope="row">@T("Disk space", "Място на диска")</th><td>@T("At least 4 GB free. The AI model is 1.3 GB or more, depending on your PC, and the program that runs it takes about 2 GB. Voice files download when you first use them.",
+                                                                           "Поне 4 GB свободни. Моделът е 1,3 GB или повече според компютъра, а програмата, която го пуска, заема около 2 GB. Файловете за гласа се изтеглят при първото ползване.")</td></tr>
+        <tr><th scope="row">@T("Internet", "Интернет")</th><td>@T("For the setup, downloads, updates and things that are online anyway: mail, calendar, web search and the optional online chat.",
+                                                                "За настройката, изтеглянията, обновленията и нещата, които и без това са онлайн: поща, календар, търсене в интернет и онлайн чата по избор.")</td></tr>
+        <tr><th scope="row">@T("Language", "Език")</th><td>@T("It understands and answers in English and Bulgarian, typed or spoken. Menus, settings and setup are in English or Bulgarian.",
+                                                            "Разбира и отговаря на български и английски, писмено и на глас. Менютата, настройките и първоначалната настройка са на български или английски.")</td></tr>
+    </table>
+
+    <h2 id="faq">@T("Questions", "Въпроси")</h2>
+    <details>
+        <summary>@T("Is it really free?", "Наистина ли е безплатно?")</summary>
+        <p>@T("Yes. The app and its local AI are free. The optional online chat uses a free plan, such as Groq's, with your own free key.",
+              "Да. Програмата и локалният модел са безплатни. Онлайн чатът по избор ползва безплатен план, например на Groq, с ваш собствен безплатен ключ.")</p>
+    </details>
+    <details>
+        <summary>@T("Can I use it in Bulgarian?", "Мога ли да го ползвам на български?")</summary>
+        <p>@T("Yes. Write in Bulgarian and it answers in Bulgarian. To speak Bulgarian, choose it in Settings > Voice. The menus and settings can be in Bulgarian too: they follow Windows, or you pick in Settings > Features > Language.",
+              "Да. Пишете на български и отговаря на български. За да говорите на български, изберете езика в „Настройки“ > „Глас“ (Settings > Voice). Менютата и настройките също могат да са на български: следват езика на Windows или го избирате в „Настройки“ > „Възможности“ > „Език“ (Settings > Features > Language).")</p>
+    </details>
+    <details>
+        <summary>@T("How does it update?", "Как се обновява?")</summary>
+        <p>@T("By itself. It checks once a day, downloads a new version quietly and installs it the next time it starts. In Settings > Startup and updates you can have it ask first, or turn updates off.",
+              "Само. Проверява веднъж на ден, изтегля тихо новата версия и я инсталира при следващото стартиране. От „Настройки“ > „Стартиране и обновяване“ (Settings > Startup and updates) можете да изберете първо да ви пита или да изключите обновленията.")</p>
+    </details>
+    <details>
+        <summary>@T("Is it safe to run while I play games?", "Безопасно ли е да работи, докато играя?")</summary>
+        <p>@T("In a fullscreen game it hides, frees the graphics card and never looks at the game's screen. For League of Legends and Valorant you can turn on a mode in Settings > Startup and updates: while the game is open, only notifications run.",
+              "При игра на цял екран се скрива, освобождава видеокартата и никога не гледа екрана на играта. За League of Legends и Valorant можете да включите режим от „Настройки“ > „Стартиране и обновяване“ (Settings > Startup and updates): докато играта е отворена, работят само известията.")</p>
+    </details>
+    <details>
+        <summary>@T("How do I uninstall it?", "Как да го деинсталирам?")</summary>
+        <p>@T("Open Windows Settings > Apps > Installed apps (“Apps & features” in Windows 10) > Assistant > Uninstall. This removes the app and its AI models. Your notes and settings in Documents\\Assistant stay. To remove them too, first use “Delete all my data” in the app, under Settings > Privacy and cloud.",
+              "Отворете „Настройки“ в Windows > „Приложения“ > „Инсталирани приложения“ (в Windows 10: „Приложения и функции“) > Assistant > „Деинсталиране“. Така се махат програмата и нейните модели. Бележките и настройките ви в Documents\\Assistant остават. За да махнете и тях, първо натиснете „Изтрий всичките ми данни“ (Delete all my data) в програмата, в „Настройки“ > „Поверителност и облак“ (Settings > Privacy and cloud).")</p>
+    </details>
+
+    <h2 id="reviews">@T("Reviews and feedback", "Отзиви и мнения")</h2>
+    <p>@T("Tried it? Say what you liked, what annoyed you or what's missing.", "Пробвахте ли го? Кажете какво ви хареса, какво ви подразни или какво липсва.")</p>
+    <div data-reviews data-failed="@T("The reviews didn't load. Try again later.", "Отзивите не се заредиха. Опитайте по-късно.")" hidden>
+        <p><button type="button" class="choice">@T("Show public reviews", "Покажи публичните отзиви")</button></p>
+        <p class="limit">@T("They load from GitHub (through a service called giscus) only after you click. Writing one needs a free GitHub account.",
+                            "Зареждат се от GitHub (чрез услугата giscus) едва след като натиснете. За да напишете отзив, ви трябва безплатен акаунт в GitHub.")</p>
+    </div>
+    <p><a href="@Site.FeedbackForm">@T("Send private feedback through a short form, no account needed", "Изпратете мнение само до автора през кратка форма, без акаунт")</a></p>
+</div>

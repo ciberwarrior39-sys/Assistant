@@ -92,7 +92,7 @@ static partial class InternetCheck
             address.Address.AddressFamily == AddressFamily.InterNetwork && address.Address.ToString().StartsWith("169.254.", StringComparison.Ordinal));
         if (gateway is null || selfAssigned)
         {
-            steps.Add(bg ? "✗ Мрежата не даде адрес на компютъра, затова не стига доникъде." : "✗ The network didn't give your PC an address, so it can't reach anything.");
+            steps.Add(bg ? "✗ Мрежата не даде адрес на компютъра, затова няма връзка с нищо." : "✗ The network didn't give your PC an address, so it can't reach anything.");
             DiagnosticLog.Info("Internet check-up: no address from the network");
             return new ActionReply(
                 (bg ? "Компютърът е свързан, но мрежата не го пуска както трябва (рутерът не му дава адрес)."
@@ -434,7 +434,7 @@ static partial class InternetCheck
     // ---- The steps ----------------------------------------------------------------------------------------------
 
     // Network adapters that are up: not loopback or the virtual ones of VMs and WSL (VPNs stay, to be named).
-    static List<NetworkInterface> ActiveAdapters()
+    internal static List<NetworkInterface> ActiveAdapters()
     {
         try
         {
@@ -451,7 +451,7 @@ static partial class InternetCheck
         }
     }
 
-    static bool IsUsableGateway(GatewayIPAddressInformation gateway) => IsUsable(gateway.Address);
+    internal static bool IsUsableGateway(GatewayIPAddressInformation gateway) => IsUsable(gateway.Address);
 
     static bool IsUsable(IPAddress address) =>
         address.AddressFamily == AddressFamily.InterNetwork && !address.Equals(IPAddress.Any);
@@ -526,12 +526,12 @@ static partial class InternetCheck
         }
     }
 
-    sealed record WifiInfo(string? Name, int? Signal);
+    internal sealed record WifiInfo(string? Name, int? Signal);
 
     // "netsh wlan show interfaces": the network's name and the signal. Labels are translated on Windows in other
     // languages, so the signal is the one value ending in "%", and the name is the line starting with "SSID".
     // Newer Windows may hide the name unless location access is allowed; then only the signal shows.
-    static WifiInfo? Wifi()
+    internal static WifiInfo? Wifi()
     {
         try
         {

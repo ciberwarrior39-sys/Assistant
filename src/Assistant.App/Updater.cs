@@ -1,5 +1,6 @@
 using System.Reflection;
 using System.Windows.Threading;
+using Assistant.Core;
 using Assistant.Core.Diagnostics;
 using Velopack;
 using Velopack.Sources;
@@ -113,10 +114,10 @@ public sealed class Updater
     public async Task<string> CheckNowAsync()
     {
         if (manager is null)
-            return "Updates work in the installed app only (made with build-release.ps1 and -Repo), not when running from source.";
-        if (PendingVersion is { } ready) return $"Version {ready} is downloaded. Choose Restart to update to install it.";
-        if (checking) return "Already checking for updates…";
-        return await CheckAsync() ?? $"You have the newest version ({CurrentVersion}).";
+            return Ui.T("Updates work in the installed app only (made with build-release.ps1 and -Repo), not when running from source.", "Обновяването работи само в инсталираното приложение (направено с build-release.ps1 и -Repo), не и при стартиране от изходния код.");
+        if (PendingVersion is { } ready) return Ui.T($"Version {ready} is downloaded. Choose Restart to update to install it.", $"Версия {ready} е изтеглена. Избери „Рестартирай за обновяване“, за да я инсталираш.");
+        if (checking) return Ui.T("Already checking for updates…", "Вече проверявам за обновяване…");
+        return await CheckAsync() ?? Ui.T($"You have the newest version ({CurrentVersion}).", $"Имаш най-новата версия ({CurrentVersion}).");
     }
 
     // Returns what happened, or null when there's nothing new.
@@ -133,13 +134,13 @@ public sealed class Updater
             DiagnosticLog.Info($"Downloading update {version}");
             await manager.DownloadUpdatesAsync(update);
             Ready?.Invoke(version);
-            return $"Version {version} is downloaded. Choose Restart to update to install it.";
+            return Ui.T($"Version {version} is downloaded. Choose Restart to update to install it.", $"Версия {version} е изтеглена. Избери „Рестартирай за обновяване“, за да я инсталираш.");
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             // Offline, GitHub rate limits, no releases yet: the daily check tries again tomorrow.
             DiagnosticLog.Error("Update check failed", ex);
-            return "Couldn't check for updates (offline, or GitHub didn't answer). Try again later.";
+            return Ui.T("Couldn't check for updates (offline, or GitHub didn't answer). Try again later.", "Не успях да проверя за обновяване (няма интернет или GitHub не отговори). Опитай пак по-късно.");
         }
         finally
         {

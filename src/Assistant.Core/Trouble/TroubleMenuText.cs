@@ -20,6 +20,7 @@ public static class TroubleMenuText
                 new("Не мога да изтрия файл", new StartTyping("Кой файл? Довърши изречението с името му и натисни Enter.", "не мога да изтрия файла ")),
                 new("Актуализацията не се инсталира", new UpdateCheckUp(true)),
                 new("Това измама ли е?", new StartTyping("Постави съобщението след въпроса и натисни Enter.", "това измама ли е? ")),
+                new("Провери целия компютър", new PcCheckUp(CheckUpKind.Full, true)),
                 new("In English", new TroubleMenu(false)),
             ],
         }
@@ -37,6 +38,7 @@ public static class TroubleMenuText
                 new("Can't delete a file", new StartTyping("Which file? Finish the sentence with its name and press Enter.", "can't delete the file ")),
                 new("An update failed", new UpdateCheckUp()),
                 new("Is this a scam?", new StartTyping("Paste the message after the question and press Enter.", "is this a scam? ")),
+                new("Check the whole PC", new PcCheckUp(CheckUpKind.Full)),
                 new("На български", new TroubleMenu(true)),
             ],
         };

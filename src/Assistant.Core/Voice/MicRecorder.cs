@@ -21,7 +21,7 @@ public sealed class MicRecorder : IDisposable
     public void Start()
     {
         if (input is not null) return;
-        if (WaveInEvent.DeviceCount == 0) throw new InvalidOperationException("No microphone was found.");
+        if (WaveInEvent.DeviceCount == 0) throw new InvalidOperationException(Ui.T("No microphone was found.", "Не намерих микрофон."));
 
         buffer = new MemoryStream();
         input = new WaveInEvent { WaveFormat = Format, BufferMilliseconds = 50 };
@@ -41,7 +41,7 @@ public sealed class MicRecorder : IDisposable
         catch (NAudio.MmException ex)
         {
             Cleanup();
-            throw new InvalidOperationException($"The microphone couldn't be opened ({ex.Result}).", ex);
+            throw new InvalidOperationException(Ui.T($"The microphone couldn't be opened ({ex.Result}).", $"Микрофонът не можа да се отвори ({ex.Result})."), ex);
         }
     }
 

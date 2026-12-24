@@ -164,12 +164,12 @@ public partial class ChatBubbleWindow : Window
     void OnMore(object sender, RoutedEventArgs e)
     {
         var menu = new ContextMenu { PlacementTarget = MoreButton, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
-        menu.Items.Add(MenuEntry("New chat", StartNewChat));
-        menu.Items.Add(MenuEntry("Check again", () => _ = RefreshStatusAsync()));
-        menu.Items.Add(MenuEntry("Open data folder", () => Shell.OpenFolder(data.Root)));
+        menu.Items.Add(MenuEntry(Ui.T("New chat", "Нов разговор"), StartNewChat));
+        menu.Items.Add(MenuEntry(Ui.T("Check again", "Провери пак"), () => _ = RefreshStatusAsync()));
+        menu.Items.Add(MenuEntry(Ui.T("Open data folder", "Отвори папката с данни"), () => Shell.OpenFolder(data.Root)));
         menu.Items.Add(new Separator());
-        menu.Items.Add(MenuEntry("What's new", () => WhatsNewRequested?.Invoke()));
-        menu.Items.Add(MenuEntry("Settings…", () => SettingsRequested?.Invoke()));
+        menu.Items.Add(MenuEntry(Ui.T("What's new", "Какво е новото"), () => WhatsNewRequested?.Invoke()));
+        menu.Items.Add(MenuEntry(Ui.T("Settings…", "Настройки…"), () => SettingsRequested?.Invoke()));
         dialogsOpen++; // the menu takes focus: don't hide the bubble for that
         menu.Closed += (_, _) => dialogsOpen--;
         menu.IsOpen = true;
@@ -375,11 +375,11 @@ public partial class ChatBubbleWindow : Window
     /// </summary>
     async Task RefreshStatusAsync()
     {
-        if (!statusBroken) StatusDot.ToolTip = "Checking…";
+        if (!statusBroken) StatusDot.ToolTip = Ui.T("Checking…", "Проверявам…");
         IReadOnlyList<DependencyStatus> statuses = await dependencies.CheckAllAsync(CancellationToken.None);
 
         var broken = statuses.Where(s => !s.Ready && !s.Optional).ToList();
-        bool optionalFailing = statuses.Any(s => !s.Ready && s.Optional && !s.Detail.StartsWith("not set up", StringComparison.Ordinal));
+        bool optionalFailing = statuses.Any(s => !s.Ready && s.Optional && !s.NotSetUp);
         bool startingUp = DateTime.UtcNow - startedAt < TimeSpan.FromMinutes(1);
         statusBroken = broken.Count > 0;
         if (statusBroken) recheck.Start();
@@ -387,20 +387,21 @@ public partial class ChatBubbleWindow : Window
 
         string dot = statusBroken ? (startingUp ? "Muted" : "Bad") : optionalFailing ? "Warn" : "Good";
         StatusDot.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, dot);
-        StatusDot.ToolTip = (statusBroken && startingUp ? "Starting up…\n" : "") + string.Join("\n", statuses.Select(s =>
+        StatusDot.ToolTip = (statusBroken && startingUp ? Ui.T("Starting up…\n", "Стартирам…\n") : "") + string.Join("\n", statuses.Select(s =>
             $"{(s.Ready ? "✓" : s.Optional ? "–" : "✗")} {s.Name}: {s.Detail}"));
 
         // While starting up, no alarm: the app's own Ollama is usually still loading.
-        ProblemText.Text = statusBroken && !startingUp ? string.Join(" ", broken.Select(Advice)) + " I'll keep checking." : "";
+        ProblemText.Text = statusBroken && !startingUp ? string.Join(" ", broken.Select(Advice)) + Ui.T(" I'll keep checking.", " Ще продължа да проверявам.") : "";
         ProblemText.Visibility = ProblemText.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
     // What's wrong in plain words, and what to do about it.
     static string Advice(DependencyStatus status) => status.Name switch
     {
-        "Ollama" when status.Detail.StartsWith("model missing", StringComparison.Ordinal) =>
-            "The local model isn't downloaded yet: tray > Run setup again gets it.",
-        "Ollama" => "The local model isn't answering. Restarting the assistant usually fixes it.",
+        "Ollama" when status.ModelMissing => Ui.T("The local model isn't downloaded yet: tray > Run setup again gets it.",
+            "Локалният модел още не е изтеглен: ще го изтегли от менюто на иконата до часовника: „Повтори първоначалната настройка“."),
+        "Ollama" => Ui.T("The local model isn't answering. Restarting the assistant usually fixes it.",
+            "Локалният модел не отговаря. Обикновено помага да рестартираш асистента."),
         _ => $"{status.Name}: {status.Detail}.",
     };
 
@@ -424,7 +425,7 @@ public partial class ChatBubbleWindow : Window
             ScrollToBottom();
             // "is this a scam? <the message>": the text came with the request, so there's nothing to pick up.
             if (request.Pasted is { } pasted)
-                await OfferTextHelpAsync(() => Task.FromResult<(PickedText?, string)>((new PickedText(pasted, L("pasted in the chat", "поставен в чата")), "")), request);
+                await OfferTextHelpAsync(() => Task.FromResult<(PickedText?, string)>((new PickedText(pasted, Ui.T("pasted in the chat", "поставен в чата")), "")), request);
             else
                 TextHelpRequested(request);
             return;
@@ -596,7 +597,7 @@ public partial class ChatBubbleWindow : Window
         if (question.Length == 0) question = "Solve this.";
 
         ReplyLanguage.Bulgarian = lastBulgarian;
-        item.Close(L("Sent to the cloud chat.", "Изпратено до облачния чат."));
+        item.Close(Ui.T("Sent to the cloud chat.", "Изпратено до облачния чат."));
         SetBusy(true, L("Asking the cloud chat…", "Питам облачния чат…"));
         mood.Set(Mood.Thinking);
         var timer = Stopwatch.StartNew();
@@ -613,7 +614,6 @@ public partial class ChatBubbleWindow : Window
             {
                 Who = from, Text = answer, CopyText = item.ForSelectedText && answered ? reply.Text : null,
                 Choices = ChoiceButton.For(reply.Options), // the guide's "Next step" and "I can't see it"
-                InBulgarian = lastBulgarian,
             });
             ShowReplyMood(reply);
             DiagnosticLog.Info($"{(item.ForSelectedText ? "Text" : "Screen")} follow-up in {timer.ElapsedMilliseconds} ms from {reply.Source}");
@@ -635,7 +635,7 @@ public partial class ChatBubbleWindow : Window
     void OnCancelCloud(object sender, RoutedEventArgs e)
     {
         if (sender is FrameworkElement { Tag: CloudConfirmItem item } && item.IsOpen)
-            item.Close(L("Not sent. Nothing left this computer.", "Не е изпратено. Нищо не напусна този компютър."));
+            item.Close(Ui.T("Not sent. Nothing left this computer.", "Не е изпратено. Нищо не напусна този компютър."));
     }
 
     /// <summary>
@@ -659,7 +659,7 @@ public partial class ChatBubbleWindow : Window
                 return;
             }
             foreach (TextHelpItem older in items.OfType<TextHelpItem>().Where(open => open.IsOpen))
-                older.Close(L("Replaced by newer text.", "Заменено с по-нов текст."));
+                older.Close(Ui.T("Replaced by newer text.", "Заменено с по-нов текст."));
             card = new TextHelpItem(picked.Text, picked.Source);
             items.Add(card);
             mood.Set(Mood.Idle);
@@ -720,8 +720,8 @@ public partial class ChatBubbleWindow : Window
                     ForSelectedText = true,
                 });
             else
-                AddNote(L("Lite mode has no local model, and cloud chat isn't connected. Settings > Privacy and cloud can connect it.",
-                          "В режим Lite няма локален модел, а облачният чат не е свързан. Можеш да го свържеш от Settings > Privacy and cloud."));
+                AddNote(L($"Lite mode has no local model, and cloud chat isn't connected. {Ui.Path("Privacy and cloud")} can connect it.",
+                          $"В режим Lite няма локален модел, а облачният чат не е свързан. Можеш да го свържеш от {Ui.Path("Privacy and cloud")}."));
             ScrollToBottom();
             return;
         }
@@ -743,7 +743,6 @@ public partial class ChatBubbleWindow : Window
                 CopyText = reply.Text,
                 CloudQuestion = reply.CloudFollowUp,
                 CloudText = reply.CloudText,
-                InBulgarian = lastBulgarian,
             });
             ShowReplyMood(reply);
             // Timings only: never log the text.
@@ -879,17 +878,17 @@ public partial class ChatBubbleWindow : Window
         }
         button.Opacity = 1;
         button.SetResourceReference(ForegroundProperty, "AccentInk");
-        button.ToolTip = rating == "good" ? "Thanks!" : "Thanks, saved in the feedback folder.";
+        button.ToolTip = rating == "good" ? Ui.T("Thanks!", "Благодаря!") : Ui.T("Thanks, saved in the feedback folder.", "Благодаря, записах го в папката „feedback“.");
     }
 
     void OnCopyReply(object sender, RoutedEventArgs e)
     {
-        if (sender is Button { Tag: ChatItem item } button) CopyWithTick(button, item.CopyText ?? item.Text, "Copy the answer");
+        if (sender is Button { Tag: ChatItem item } button) CopyWithTick(button, item.CopyText ?? item.Text, Ui.T("Copy the answer", "Копирай отговора"));
     }
 
     void OnCopyCode(object sender, RoutedEventArgs e)
     {
-        if (sender is Button { Tag: MessagePart part } button) CopyWithTick(button, part.Text, "Copy the code");
+        if (sender is Button { Tag: MessagePart part } button) CopyWithTick(button, part.Text, Ui.T("Copy the code", "Копирай кода"));
     }
 
     // "Search the web" under a factual answer: Groq's model searches and answers again, with its sources.
@@ -899,7 +898,7 @@ public partial class ChatBubbleWindow : Window
         button.Visibility = Visibility.Collapsed;
         mood.Touch();
         bool bg = ReplyLanguage.IsBulgarian(question);
-        SetBusy(true, bg ? "Търся в мрежата… отнема малко" : "Searching the web… this takes a little while");
+        SetBusy(true, bg ? "Търся в интернет… отнема малко" : "Searching the web… this takes a little while");
         mood.Set(Mood.Thinking);
         try
         {
@@ -911,7 +910,7 @@ public partial class ChatBubbleWindow : Window
         catch (Exception ex) when (ex is HttpRequestException or LlmException or TaskCanceledException)
         {
             DiagnosticLog.Error("Web search failed", ex);
-            AddNote(bg ? "Търсенето в мрежата не стана. Опитай пак след минутка." : "The web search didn't work just now. Try again in a minute.");
+            AddNote(bg ? "Търсенето в интернет не стана. Опитай пак след минутка." : "The web search didn't work just now. Try again in a minute.");
             button.Visibility = Visibility.Visible;
         }
         finally
@@ -988,7 +987,7 @@ public partial class ChatBubbleWindow : Window
         {
             Clipboard.SetText(text);
             button.Content = "\uE73E"; // ✓ for a moment
-            button.ToolTip = "Copied";
+            button.ToolTip = Ui.T("Copied", "Копирано");
             var back = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1.5) };
             back.Tick += (_, _) =>
             {
@@ -1000,7 +999,7 @@ public partial class ChatBubbleWindow : Window
         }
         catch (System.Runtime.InteropServices.COMException)
         {
-            button.ToolTip = "The clipboard is busy. Try again.";
+            button.ToolTip = Ui.T("The clipboard is busy. Try again.", "Клипбордът е зает. Опитай пак.");
         }
     }
 
@@ -1036,13 +1035,13 @@ public partial class ChatBubbleWindow : Window
 
         if (sender is not FrameworkElement { Tag: string path } || !File.Exists(path))
         {
-            Ask(L("That file no longer exists.", "Този файл вече не съществува."));
+            Ask(Ui.T("That file no longer exists.", "Този файл вече не съществува."));
             return;
         }
 
         // Opening these runs code, so the user confirms first (safety rule in the spec).
         if (Assistant.Core.Understanding.FileFollowUps.Runs(path)
-            && Ask(L($"{Path.GetFileName(path)} is a program or script. Run it?", $"{Path.GetFileName(path)} е програма или скрипт. Да го стартирам ли?"),
+            && Ask(Ui.T($"{Path.GetFileName(path)} is a program or script. Run it?", $"{Path.GetFileName(path)} е програма или скрипт. Да го стартирам ли?"),
                           MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
         {
             return;
@@ -1055,7 +1054,7 @@ public partial class ChatBubbleWindow : Window
         }
         catch (Win32Exception ex)
         {
-            Ask(L($"Windows couldn't open it: {ex.Message}", "Windows не успя да го отвори."));
+            Ask(Ui.T($"Windows couldn't open it: {ex.Message}", "Windows не успя да го отвори."));
         }
     }
 

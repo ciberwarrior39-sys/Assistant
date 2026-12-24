@@ -6,6 +6,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Threading;
+using Assistant.Core;
 using Assistant.Core.Characters;
 using Assistant.Core.Storage;
 
@@ -515,7 +516,7 @@ public sealed class CharacterWindow : Window
             case Trick.Yawn:
                 Once(stretch, ScaleTransform.ScaleYProperty, 1.15, 0.9);
                 Once(stretch, ScaleTransform.ScaleXProperty, 0.92, 0.9);
-                ShowNote("*yawn*", TimeSpan.FromSeconds(2));
+                ShowNote(Ui.T("*yawn*", "*прозявка*"), TimeSpan.FromSeconds(2));
                 break;
         }
     }
@@ -616,7 +617,7 @@ public sealed class CharacterWindow : Window
         double top = Math.Clamp(place.Top + place.Height / 2 - Height / 2, screen.Top, Math.Max(screen.Top, screen.Bottom - Height));
         pointSpot = (left, top);
         Glide(left, top);
-        ShowNote("here!", stay);
+        ShowNote(Ui.T("here!", "ето тук!"), stay);
 
         pointBack.Interval = stay;
         pointBack.Tick -= OnPointBack;
@@ -668,13 +669,13 @@ public sealed class CharacterWindow : Window
     ContextMenu BuildMenu(string dataRoot, Action quit)
     {
         var menu = new ContextMenu();
-        menu.Items.Add(MenuEntry("Chat", ToggleChat));
-        menu.Items.Add(MenuEntry("Help with selected text", () => TextHelpRequested?.Invoke()));
-        menu.Items.Add(MenuEntry("Settings…", () => SettingsRequested?.Invoke()));
-        menu.Items.Add(MenuEntry("Open data folder", () => Shell.OpenFolder(dataRoot)));
-        menu.Items.Add(MenuEntry("Hide for 1 hour", () => HideFor(TimeSpan.FromHours(1))));
+        menu.Items.Add(MenuEntry(Ui.T("Chat", "Чат"), ToggleChat));
+        menu.Items.Add(MenuEntry(Ui.T("Help with selected text", "Помощ с маркиран текст"), () => TextHelpRequested?.Invoke()));
+        menu.Items.Add(MenuEntry(Ui.T("Settings…", "Настройки…"), () => SettingsRequested?.Invoke()));
+        menu.Items.Add(MenuEntry(Ui.T("Open data folder", "Отвори папката с данни"), () => Shell.OpenFolder(dataRoot)));
+        menu.Items.Add(MenuEntry(Ui.T("Hide for 1 hour", "Скрий за 1 час"), () => HideFor(TimeSpan.FromHours(1))));
         menu.Items.Add(new Separator());
-        menu.Items.Add(MenuEntry("Quit", quit));
+        menu.Items.Add(MenuEntry(Ui.T("Quit", "Изход"), quit));
         return menu;
     }
 
@@ -820,17 +821,17 @@ public sealed class CharacterWindow : Window
     // The colors here are only fallbacks; the appearance settings hold the real ones.
     static MoodLook DefaultLook(Mood mood) => mood switch
     {
-        Mood.Thinking => new(Color.FromRgb(0x8E, 0x6C, 0xEF), "thinking…", 8.0, 0.5, 0.0, 1.0),
-        Mood.FoundIt => new(Color.FromRgb(0x2E, 0xB8, 0x72), "found it!", 22.0, 0.35, 0.0, 1.0),
-        Mood.Confused => new(Color.FromRgb(0xF0, 0x9A, 0x3E), "hmm?", 4.0, 1.0, 10.0, 1.0),
-        Mood.Happy => new(Color.FromRgb(0x7C, 0xC5, 0x42), "yay!", 16.0, 0.35, 0.0, 1.0),
-        Mood.Tired => new(Color.FromRgb(0x8A, 0x94, 0xA3), "tired: cloud unavailable", 3.0, 2.0, 0.0, 0.5),
-        Mood.Sleepy => new(Color.FromRgb(0x3F, 0x5A, 0x9E), "zzz", 3.0, 3.0, 0.0, 0.15),
-        Mood.Review => new(Color.FromRgb(0xE8, 0xB3, 0x3A), "! weekly review", 5.0, 1.6, 0.0, 1.0),
+        Mood.Thinking => new(Color.FromRgb(0x8E, 0x6C, 0xEF), Ui.T("thinking…", "мисля…"), 8.0, 0.5, 0.0, 1.0),
+        Mood.FoundIt => new(Color.FromRgb(0x2E, 0xB8, 0x72), Ui.T("found it!", "намерих го!"), 22.0, 0.35, 0.0, 1.0),
+        Mood.Confused => new(Color.FromRgb(0xF0, 0x9A, 0x3E), Ui.T("hmm?", "хм?"), 4.0, 1.0, 10.0, 1.0),
+        Mood.Happy => new(Color.FromRgb(0x7C, 0xC5, 0x42), Ui.T("yay!", "ура!"), 16.0, 0.35, 0.0, 1.0),
+        Mood.Tired => new(Color.FromRgb(0x8A, 0x94, 0xA3), Ui.T("tired: cloud unavailable", "уморен: облакът го няма"), 3.0, 2.0, 0.0, 0.5),
+        Mood.Sleepy => new(Color.FromRgb(0x3F, 0x5A, 0x9E), Ui.T("zzz", "ззз"), 3.0, 3.0, 0.0, 0.15),
+        Mood.Review => new(Color.FromRgb(0xE8, 0xB3, 0x3A), Ui.T("! weekly review", "! седмичен преглед"), 5.0, 1.6, 0.0, 1.0),
         Mood.HandRaised => new(Color.FromRgb(0xF5, 0xA6, 0x23), "!", 12.0, 0.6, 0.0, 1.0),
-        Mood.Listening => new(Color.FromRgb(0xE2, 0x4A, 0x6A), "listening…", 2.0, 0.4, 0.0, 1.0),
-        Mood.Speaking => new(Color.FromRgb(0x3E, 0xA8, 0xD8), "speaking", 10.0, 0.3, 0.0, 1.0),
-        Mood.TimeUp => new(Color.FromRgb(0xF0, 0x5A, 0x28), "time's up!", 18.0, 0.3, 6.0, 1.0),
+        Mood.Listening => new(Color.FromRgb(0xE2, 0x4A, 0x6A), Ui.T("listening…", "слушам…"), 2.0, 0.4, 0.0, 1.0),
+        Mood.Speaking => new(Color.FromRgb(0x3E, 0xA8, 0xD8), Ui.T("speaking", "говоря"), 10.0, 0.3, 0.0, 1.0),
+        Mood.TimeUp => new(Color.FromRgb(0xF0, 0x5A, 0x28), Ui.T("time's up!", "времето изтече!"), 18.0, 0.3, 6.0, 1.0),
         _ => new(Color.FromRgb(0x4A, 0x90, 0xE2), "", 6.0, 1.2, 0.0, 1.0),
     };
 

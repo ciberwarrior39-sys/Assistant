@@ -1,0 +1,45 @@
+@model Release[]
+@{
+    ViewData["Heading"] = T("What's new", "Новости");
+    ViewData["Title"] = ViewData["Heading"] + " | " + Site.Name;
+    ViewData["Description"] = T("What changed in each version of Assistant, newest first.", "Какво се е променило във всяка версия на Assistant, най-новата е първа.");
+}
+<div class="page">
+    <partial name="_Says" model="@(T("Here's what changed in each version, newest first.", "Ето какво се е променило във всяка версия, най-новата е първа."))" />
+    @if (Bg)
+    {
+        <p>Бележките за версиите са написани само на английски. Можете да ги превеждате с браузъра си.</p>
+    }
+    <div class="releases" lang="en">
+        @for (int i = 0; i < Model.Length; i++)
+        {
+            Release release = Model[i];
+            if (i < 5)
+            {
+                <section>
+                    <h2 id="v@(release.Version)">@release.Version (@release.When)</h2>
+                    <ul>
+                        @foreach (var note in release.Notes)
+                        {
+                            <li>@note</li>
+                        }
+                    </ul>
+                </section>
+            }
+            else
+            {
+                <section>
+                    <details>
+                        <summary><h2 id="v@(release.Version)">@release.Version (@release.When)</h2></summary>
+                        <ul>
+                            @foreach (var note in release.Notes)
+                            {
+                                <li>@note</li>
+                            }
+                        </ul>
+                    </details>
+                </section>
+            }
+        }
+    </div>
+</div>

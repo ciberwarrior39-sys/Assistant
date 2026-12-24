@@ -67,7 +67,7 @@ public static partial class CharacterSharing
         using ZipArchive zip = ZipFile.OpenRead(file);
         List<Accepted> accepted = Accept(zip, out _);
         if (!accepted.Any(entry => entry.Slot is not null))
-            throw new InvalidDataException("There are no animations in this file.");
+            throw new InvalidDataException(Ui.T("There are no animations in this file.", "В този файл няма анимации."));
 
         string name = packs.FreeName(Path.GetFileNameWithoutExtension(file));
         string folder = packs.PackFolder(name);
@@ -107,7 +107,7 @@ public static partial class CharacterSharing
     // up to the frame limit per mood. A zip made of the folder itself ("Wizard Cat/Idle/...") works too.
     static List<Accepted> Accept(ZipArchive zip, out int skipped)
     {
-        if (zip.Entries.Count > MaxEntries) throw new InvalidDataException("This file has too many entries to be a character.");
+        if (zip.Entries.Count > MaxEntries) throw new InvalidDataException(Ui.T("This file has too many entries to be a character.", "В този файл има твърде много неща, за да е герой."));
 
         string prefix = CommonFolder(zip);
         var accepted = new List<Accepted>();
@@ -168,7 +168,7 @@ public static partial class CharacterSharing
         while ((read = input.Read(buffer, 0, buffer.Length)) > 0)
         {
             copied += read;
-            if (copied > limit) throw new InvalidDataException($"{entry.Name} is bigger than allowed.");
+            if (copied > limit) throw new InvalidDataException(Ui.T($"{entry.Name} is bigger than allowed.", $"{entry.Name} е по-голям от позволеното."));
             output.Write(buffer, 0, read);
         }
         return copied;

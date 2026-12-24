@@ -82,7 +82,7 @@ public sealed class VoiceController : IDisposable
         catch (InvalidOperationException ex)
         {
             DiagnosticLog.Error("Microphone unavailable", ex);
-            Tell($"{ex.Message} Check that a microphone is connected and allowed in Windows' privacy settings.");
+            Tell(Ui.T($"{ex.Message} Check that a microphone is connected and allowed in Windows' privacy settings.", $"{ex.Message} Провери дали има свързан микрофон и дали е разрешен в настройките за поверителност на Windows."));
             mood.Set(Mood.Confused, TimeSpan.FromSeconds(4));
         }
     }
@@ -137,7 +137,7 @@ public sealed class VoiceController : IDisposable
         });
         ApplyWakeHold();
         if (!listener.IsListening && wakeHeld.Count == 0 && !paused)
-            Tell($"The wake word is on, but I couldn't open a microphone. Check that one is connected and allowed in Windows' privacy settings.");
+            Tell(Ui.T($"The wake word is on, but I couldn't open a microphone. Check that one is connected and allowed in Windows' privacy settings.", "Думата за събуждане е включена, но не успях да отворя микрофон. Провери дали има свързан микрофон и дали е разрешен в настройките за поверителност на Windows."));
         else
             DiagnosticLog.Info($"Wake word on ({phrase})");
     }
@@ -180,7 +180,7 @@ public sealed class VoiceController : IDisposable
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
                 DiagnosticLog.Error("Speech-to-text failed", ex);
-                Tell("Speech recognition failed. Details are in the developer log.");
+                Tell(Ui.T("Speech recognition failed. Details are in the developer log.", "Разпознаването на реч не успя. Подробностите са в дневника за разработчици."));
                 mood.Set(Mood.Confused, TimeSpan.FromSeconds(4));
                 return;
             }
@@ -209,18 +209,18 @@ public sealed class VoiceController : IDisposable
     {
         working = true;
         mood.Set(Mood.Thinking);
-        Tell($"Getting the speech model ready (about {speechToText.DownloadMegabytes} MB, one time only). This takes a minute or two...");
+        Tell(Ui.T($"Getting the speech model ready (about {speechToText.DownloadMegabytes} MB, one time only). This takes a minute or two...", $"Подготвям модела за разпознаване на реч (около {speechToText.DownloadMegabytes} MB, само веднъж). Отнема минута-две..."));
         try
         {
             await speechToText.EnsureModelAsync(CancellationToken.None);
-            Tell($"Ready. Hold {hotkey.Keys} while you talk, and let go when you're done.");
+            Tell(Ui.T($"Ready. Hold {hotkey.Keys} while you talk, and let go when you're done.", $"Готово. Задръж {hotkey.Keys}, докато говориш, и пусни, щом свършиш."));
             mood.Set(Mood.Happy, TimeSpan.FromSeconds(2));
         }
         catch (Exception ex) when (ex is HttpRequestException or IOException or OperationCanceledException
                                        or UnauthorizedAccessException or InvalidOperationException or NotSupportedException)
         {
             DiagnosticLog.Error("Whisper model download failed", ex);
-            Tell("The speech model couldn't be downloaded. Check the internet connection and press the keys again.");
+            Tell(Ui.T("The speech model couldn't be downloaded. Check the internet connection and press the keys again.", "Моделът за разпознаване на реч не се изтегли. Провери интернет връзката и натисни клавишите пак."));
             mood.Set(Mood.Confused, TimeSpan.FromSeconds(4));
         }
         finally

@@ -41,9 +41,15 @@ public sealed record EmptyRecycleBin(bool Confirmed, bool Bulgarian = false) : A
 
 /// <summary>
 /// "Why is my PC slow?" (Speed), "my disk is full" (Space) or "my internet isn't working" (Internet): a check-up of this
-/// PC, with fixes as buttons.
+/// PC, with fixes as buttons. Full: "check my whole PC", hardware and software, with a report in its own window.
 /// </summary>
-public enum CheckUpKind { Speed, Space, Internet }
+public enum CheckUpKind { Speed, Space, Internet, Full }
+
+/// <summary>Installs an app's newer version with winget, from the full check-up's button. The app's own installer may ask for permission.</summary>
+public sealed record UpdateApp(string Name, string WingetId, bool Bulgarian = false) : ActionIntent;
+
+/// <summary>Opens the last full check-up's report.</summary>
+public sealed record ShowHealthReport(bool Bulgarian = false) : ActionIntent;
 
 /// <summary>Empties Windows' list of remembered website addresses (the DNS cache), like "ipconfig /flushdns".</summary>
 public sealed record FlushDns(bool Bulgarian = false) : ActionIntent;

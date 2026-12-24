@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using System.Windows;
+using Assistant.Core;
 
 namespace Assistant.App;
 
@@ -27,17 +28,17 @@ public sealed class CloudConfirmItem(string question, string screenText) : INoti
     /// <summary>"Send what I found, names hidden": the private answers with placeholders, and what they stand for.</summary>
     public Assistant.Core.Understanding.Masked? Found { get; init; }
 
-    public string QuestionLabel => ForGuide ? "What you want to do" : ForSelectedText ? "Your request" : "Your question";
-    public string TextLabel => ForGuide ? "Names of the buttons in that window" : Found is not null ? "What I found, names hidden"
-                             : ForSelectedText ? "Selected text" : "Text from your screen";
+    public string QuestionLabel => ForGuide ? Ui.T("What you want to do", "Какво искаш да направиш") : ForSelectedText ? Ui.T("Your request", "Молбата ти") : Ui.T("Your question", "Въпросът ти");
+    public string TextLabel => ForGuide ? Ui.T("Names of the buttons in that window", "Имената на бутоните в този прозорец") : Found is not null ? Ui.T("What I found, names hidden", "Какво намерих, със скрити имена")
+                             : ForSelectedText ? Ui.T("Selected text", "Маркираният текст") : Ui.T("Text from your screen", "Текстът от екрана ти");
 
     public string Explanation => Found is not null
-        ? "Names, email addresses and phone numbers are replaced with [name 1], [email 1]…; the real ones stay here and are put back into the answer on this computer. Remove anything else private. Only your question and this text are sent (and logged in the sent folder)."
+        ? Ui.T("Names, email addresses and phone numbers are replaced with [name 1], [email 1]…; the real ones stay here and are put back into the answer on this computer. Remove anything else private. Only your question and this text are sent (and logged in the sent folder).", "Имената, имейл адресите и телефоните са заменени с [name 1], [email 1]…; истинските остават тук и се връщат в отговора на този компютър. Махни всичко друго лично. Изпращат се само въпросът ти и този текст (и се записват в папката „sent“).")
         : ForGuide
-        ? "Only this and these names are sent (and logged in the sent folder), so cloud chat can pick where to click. Delete any line that's private, such as a file or a person's name."
+        ? Ui.T("Only this and these names are sent (and logged in the sent folder), so cloud chat can pick where to click. Delete any line that's private, such as a file or a person's name.", "Изпращат се само това и тези имена (и се записват в папката „sent“), за да избере облачният чат къде да щракнеш. Изтрий всеки личен ред, например име на файл или на човек.")
         : ForSelectedText
-        ? "Only your request and this text are sent (and logged in the sent folder). Remove anything private first."
-        : "Read off the screenshot on this computer. Fix anything it misread. Only your question and this text are sent (and logged in the sent folder); the screenshot stays here.";
+        ? Ui.T("Only your request and this text are sent (and logged in the sent folder). Remove anything private first.", "Изпращат се само молбата ти и този текст (и се записват в папката „sent“). Първо махни всичко лично.")
+        : Ui.T("Read off the screenshot on this computer. Fix anything it misread. Only your question and this text are sent (and logged in the sent folder); the screenshot stays here.", "Прочетено е от снимката на този компютър. Поправи, ако нещо е разчетено грешно. Изпращат се само въпросът ти и този текст (и се записват в папката „sent“); снимката остава тук.");
 
     public string Question
     {

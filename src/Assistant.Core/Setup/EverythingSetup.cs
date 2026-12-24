@@ -29,7 +29,7 @@ public static class EverythingSetup
         Directory.CreateDirectory(Path.GetDirectoryName(target)!);
         try
         {
-            await Downloads.FileAsync(http, new Uri(Installer), target, "Downloading Everything", progress, ct, InstallerSha256);
+            await Downloads.FileAsync(http, new Uri(Installer), target, Ui.T("Downloading Everything", "Изтегляне на Everything"), progress, ct, InstallerSha256);
         }
         catch (HttpRequestException ex)
         {
@@ -43,10 +43,10 @@ public static class EverythingSetup
             if (!IsSignedBy(target, Signer))
             {
                 DiagnosticLog.Info("The Everything installer isn't validly signed by voidtools; it wasn't run");
-                throw new IOException("The Everything installer isn't signed by voidtools, so it wasn't run.");
+                throw new IOException(Ui.T("The Everything installer isn't signed by voidtools, so it wasn't run.", "Инсталаторът на Everything не е подписан от voidtools, затова не го пуснах."));
             }
 
-            progress.Report(new SetupProgress("Waiting for the Everything installer to finish", 0, 0));
+            progress.Report(new SetupProgress(Ui.T("Waiting for the Everything installer to finish", "Изчаквам инсталатора на Everything да приключи"), 0, 0));
             using Process? installer = Process.Start(new ProcessStartInfo(target) { UseShellExecute = true });
             if (installer is null) return false;
             await installer.WaitForExitAsync(ct);

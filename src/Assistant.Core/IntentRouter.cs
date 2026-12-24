@@ -138,7 +138,8 @@ public static partial class IntentRouter
     [GeneratedRegex(@"^(can you |could you |please |hey |ok )?(find|locate|search for|look for|where('s| is| are)|open|show me|get me|къде|намери|покажи|отвори)(?![\p{L}])")]
     private static partial Regex FindVerb();
 
-    [GeneratedRegex(@"\b(look at (this|my screen|the screen|that)|what'?s on my screen|what am i looking at|what does this (error|message|say|mean)|read (this|my screen)|can you see (this|my screen)|explain this (error|message))\b")]
+    // The Bulgarian phrases are whole messages: "какво означава това съобщение: ..." or "какво значи грешка 0x8007..." is pasted text or a code.
+    [GeneratedRegex(@"^(какво (значи|означава) (тази|това) (грешка|съобщение)|каква е тази грешка|какво пише тук|погледни екрана|виж екрана ми|какво има на екрана ми)$|\b(look at (this|my screen|the screen|that)|what'?s on my screen|what am i looking at|what does this (error|message|say|mean)|read (this|my screen)|can you see (this|my screen)|explain this (error|message))\b")]
     private static partial Regex LookAtScreen();
 
     [GeneratedRegex(@"\bwhat (was|have|did) i (been )?(working on|doing|do|done|work on)\b|\bhow (long|much time) (did|have) i (spend|spent|been)\b|\btime (did i spend|i spent|spent) (in|on)\b|\bmy (screen time|activity)\b|\bwhich apps did i\b|^(какво|върху какво|по какво) (съм )?(правих|правил[а]?|работих|работил[а]?)( (на компютъра|днес|вчера|тази седмица|последния час))*$|^колко (време|часа) (прекарах|бях|съм бил[а]?) (в|на|пред) ")]

@@ -1,0 +1,52 @@
+@{
+    ViewData["Title"] = T("PC problems and Windows error codes: what to try", "Проблеми с компютъра и кодове за грешки: какво да опитате") + " | " + Site.Name;
+    ViewData["Description"] = T("Plain answers to everyday Windows problems, error codes and blue screen codes.",
+        "Ясни отговори за честите проблеми с Windows, кодовете за грешки и сините екрани.");
+    ViewData["Heading"] = T("Help with your PC", "Помощ за компютъра");
+}
+
+<div class="page">
+    <partial name="_Says" model="@T("Pick what's going on, or type the code you see.", "Изберете какво се случва или напишете кода, който виждате.")" />
+
+    <ul class="problems">
+        @foreach (HelpTopic topic in HelpTopics.All)
+        {
+            <li><a href="@Link("help/" + topic.Slug)">@T(topic.Button)</a><span>@T(topic.Short)</span></li>
+        }
+    </ul>
+
+    <form class="lookup" data-lookup hidden>
+        <label for="code">@T("Type the code", "Напишете кода")</label>
+        <input id="code" type="search" autocomplete="off" autocapitalize="characters" spellcheck="false">
+        <button class="choice" type="submit">@T("Open", "Отвори")</button>
+    </form>
+    <div aria-live="polite">
+        <p data-none hidden>
+            @T("This code isn't on the list, and this site doesn't guess.", "Този код го няма в списъка, а сайтът не гадае.")
+            <a href="@Link("download")">@T("You can ask in the app", "Можете да попитате в приложението")</a>.
+        </p>
+    </div>
+
+    <section data-codes>
+        <h2>@T("Error codes", "Кодове за грешки")</h2>
+        <ul class="codes">
+            @foreach (ErrorAdvice advice in ErrorCodes.All)
+            {
+                string keys = advice.Code.StartsWith("0x") ? advice.Code[2..]
+                    : advice.Code == "1603" ? advice.Code // 0x80070643 is its own entry
+                    : $"{advice.Code} {0x80070000 | uint.Parse(advice.Code):X8}";
+                <li data-keys="@keys"><a href="@Link("help/error/" + advice.Code.ToLowerInvariant())">@advice.Code</a></li>
+            }
+        </ul>
+    </section>
+
+    <section data-codes>
+        <h2>@T("Blue screen codes", "Кодове от син екран")</h2>
+        <ul class="codes wide-codes">
+            @foreach (StopCode stop in StopCodes.All)
+            {
+                <li data-keys="@($"{stop.Code:X} {stop.Name}")"><a href="@Link($"help/blue-screen/0x{stop.Code:x}")">@($"0x{stop.Code:X8}") <span>@stop.Name</span></a></li>
+            }
+        </ul>
+    </section>
+</div>

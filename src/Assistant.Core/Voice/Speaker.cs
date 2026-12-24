@@ -140,7 +140,8 @@ public sealed partial class Speaker : IDisposable
     }
 
     // Paths are shown on the cards; read aloud they're just noise.
-    static string ForSpeech(string text) => WindowsPath().Replace(text, "that location").Trim();
+    static string ForSpeech(string text) =>
+        WindowsPath().Replace(text, PiperVoices.IsBulgarian(WindowsPath().Replace(text, "")) ? "това място" : "that location").Trim();
 
     [GeneratedRegex(@"[A-Za-z]:\\[^\s""',;()<>|?*]*")]
     private static partial Regex WindowsPath();

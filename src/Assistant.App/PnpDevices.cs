@@ -3,11 +3,12 @@ using Assistant.Core.Trouble;
 
 namespace Assistant.App;
 
-/// <summary>The hardware of one class that's connected now, with Windows' problem code (cfgmgr32, no administrator rights).</summary>
+/// <summary>The hardware of one class (or all of it) that's connected now, with Windows' problem code (cfgmgr32, no administrator rights).</summary>
 static class PnpDevices
 {
     public const string Camera = "{ca3e7ab9-b4c3-4ae6-8251-579ef933890f}";
     public const string Image = "{6bdd1fc6-810f-11d0-bec7-08002be2092f}"; // older webcams, but scanners too
+    public const string Display = "{4d36e968-e325-11ce-bfc1-08002be10318}";
     public const string Media = "{4d36e96c-e325-11ce-bfc1-08002be10318}";
 
     const uint FilterClass = 0x200, FilterPresent = 0x100;
@@ -16,15 +17,16 @@ static class PnpDevices
     const uint DeviceDescription = 1, Service = 5, FriendlyName = 0x0D; // CM_DRP_*
 
     /// <summary>Null when Windows wouldn't say. With <paramref name="service"/>, only devices run by that driver.</summary>
-    public static List<PnpDevice>? OfClass(string classGuid, string? service = null)
+    public static List<PnpDevice>? OfClass(string? classGuid, string? service = null)
     {
+        uint filter = classGuid is null ? FilterPresent : FilterClass | FilterPresent; // null: every class
         char[] ids;
         int result;
         do
         {
-            if (CM_Get_Device_ID_List_Size(out uint length, classGuid, FilterClass | FilterPresent) != Success) return null;
+            if (CM_Get_Device_ID_List_Size(out uint length, classGuid, filter) != Success) return null;
             ids = new char[Math.Max(1, length)];
-            result = CM_Get_Device_ID_List(classGuid, ids, (uint)ids.Length, FilterClass | FilterPresent);
+            result = CM_Get_Device_ID_List(classGuid, ids, (uint)ids.Length, filter);
         }
         while (result == BufferSmall); // a device arrived between the two calls
         if (result != Success) return null;
@@ -51,10 +53,10 @@ static class PnpDevices
     }
 
     [DllImport("cfgmgr32.dll", CharSet = CharSet.Unicode, EntryPoint = "CM_Get_Device_ID_List_SizeW")]
-    static extern int CM_Get_Device_ID_List_Size(out uint length, string filter, uint flags);
+    static extern int CM_Get_Device_ID_List_Size(out uint length, string? filter, uint flags);
 
     [DllImport("cfgmgr32.dll", CharSet = CharSet.Unicode, EntryPoint = "CM_Get_Device_ID_ListW")]
-    static extern int CM_Get_Device_ID_List(string filter, [Out] char[] buffer, uint length, uint flags);
+    static extern int CM_Get_Device_ID_List(string? filter, [Out] char[] buffer, uint length, uint flags);
 
     [DllImport("cfgmgr32.dll", CharSet = CharSet.Unicode, EntryPoint = "CM_Locate_DevNodeW")]
     static extern int CM_Locate_DevNode(out uint node, string id, uint flags);

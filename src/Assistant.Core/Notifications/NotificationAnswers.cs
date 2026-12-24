@@ -75,7 +75,7 @@ public static partial class NotificationAnswers
         string text;
         if (IsChat(notice))
         {
-            bool bulgarian = Voice.PiperVoices.IsBulgarian(notice.Text);
+            bool bulgarian = Ui.Bulgarian || Voice.PiperVoices.IsBulgarian(notice.Text);
             string from = notice.Title.Length == 0 || notice.Title.Equals(notice.App, StringComparison.OrdinalIgnoreCase) ? ""
                         : bulgarian ? $" от {notice.Title}" : $" from {notice.Title}";
             text = (bulgarian ? $"Ново съобщение{from} в {notice.App}" : $"You've got a new message{from} on {notice.App}")

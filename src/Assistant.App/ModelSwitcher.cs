@@ -29,17 +29,19 @@ public sealed class ModelSwitcher(AppConfig config, Action saveConfig, OllamaPro
             if (!OllamaRuntime.HasModel(await OllamaRuntime.ModelsAsync(http, url, ct), bigger))
             {
                 var progress = new Progress<SetupProgress>(step => card.Show(step.Stage, step.Fraction));
-                card.Show($"Downloading {bigger}...", null);
+                card.Show(Ui.T($"Downloading {bigger}...", $"Изтеглям {bigger}..."), null);
                 await OllamaRuntime.PullAsync(http, url, bigger, progress, ct);
                 downloaded = true;
             }
 
-            card.Show($"Timing {card.Current.Short} and {card.Bigger.Short} on this PC (about a minute)...", null);
+            card.Show(Ui.T($"Timing {card.Current.Short} and {card.Bigger.Short} on this PC (about a minute)...",
+                           $"Измервам {card.Current.Short} и {card.Bigger.Short} на този компютър (около минута)..."), null);
             ModelTiming before = await OllamaRuntime.TimeAnswerAsync(http, url, old, config.ContextSize, ct);
             await OllamaRuntime.UnloadAsync(http, url, old, ct);
             ModelTiming after = await OllamaRuntime.TimeAnswerAsync(http, url, bigger, config.ContextSize, ct);
             DiagnosticLog.Info($"Model timing: {old} {before.Time.TotalSeconds:0.0}s, {bigger} {after.Time.TotalSeconds:0.0}s (answered: {after.Answered})");
-            string times = $"{card.Bigger.Short} answers in {Seconds(after)} here, {card.Current.Short} in {Seconds(before)}";
+            string times = Ui.T($"{card.Bigger.Short} answers in {Seconds(after)} here, {card.Current.Short} in {Seconds(before)}",
+                                $"тук {card.Bigger.Short} отговаря за {Seconds(after)}, а {card.Current.Short} за {Seconds(before)}");
 
             if (ModelCatalog.KeepBigger(after))
             {
@@ -49,29 +51,34 @@ public sealed class ModelSwitcher(AppConfig config, Action saveConfig, OllamaPro
                 config.Model = bigger;
                 Offered(bigger);
                 string removed = await RemoveAsync(http, url, old, card.Current, ct);
-                card.Finish($"✓ Switched to {bigger}. {times}.{removed}");
+                card.Finish(Ui.T($"✓ Switched to {bigger}. {times}.{removed}", $"✓ Вече ползвам {bigger}: {times}.{removed}"));
                 return;
             }
 
             await OllamaRuntime.UnloadAsync(http, url, bigger, ct);
             if (downloaded) await OllamaRuntime.DeleteAsync(http, url, bigger, ct);
             Offered(bigger);
+            string dropped = downloaded ? Ui.T("The download was deleted again.", "Изтегленото е изтрито.") : "";
             card.Finish(after.Answered
-                ? $"Staying on {old}: {times}, and more than {ModelCatalog.FastEnough.TotalSeconds:0} seconds would make every " +
-                  $"reply feel slow. {(downloaded ? "The download was deleted again." : "")}"
-                : $"Staying on {old}: {bigger} didn't give an answer here. {(downloaded ? "The download was deleted again." : "")}");
+                ? Ui.T($"Staying on {old}: {times}, and more than {ModelCatalog.FastEnough.TotalSeconds:0} seconds would make every " +
+                       $"reply feel slow. {dropped}",
+                       $"Оставам на {old}: {times}, а над {ModelCatalog.FastEnough.TotalSeconds:0} секунди всеки отговор " +
+                       $"би изглеждал бавен. {dropped}")
+                : Ui.T($"Staying on {old}: {bigger} didn't give an answer here. {dropped}", $"Оставам на {old}: тук {bigger} не даде отговор. {dropped}"));
         }
         catch (OperationCanceledException)
         {
             if (downloaded && config.Model != bigger) await DropDownloadAsync(http, url, bigger);
-            card.Finish($"Stopped. Still on {old}.");
+            card.Finish(Ui.T($"Stopped. Still on {old}.", $"Спрях. Оставам на {old}."));
         }
         catch (Exception ex) when (ex is HttpRequestException or IOException or InvalidOperationException or JsonException)
         {
             DiagnosticLog.Error("Trying the bigger model failed", ex);
             if (downloaded && config.Model != bigger) await DropDownloadAsync(http, url, bigger);
-            card.Finish($"That didn't work ({ex.Message}). Still on {old}, nothing changed. Is the internet on? " +
-                        "The offer comes back next time the assistant starts.");
+            card.Finish(Ui.T($"That didn't work ({ex.Message}). Still on {old}, nothing changed. Is the internet on? " +
+                             "The offer comes back next time the assistant starts.",
+                             $"Не се получи ({ex.Message}). Оставам на {old}, нищо не е променено. Има ли интернет? " +
+                             "Предложението ще се появи пак при следващото стартиране на асистента."));
         }
     }
 
@@ -89,18 +96,19 @@ public sealed class ModelSwitcher(AppConfig config, Action saveConfig, OllamaPro
     async Task<string> RemoveAsync(HttpClient http, Uri url, string old, LocalModelInfo oldInfo, CancellationToken ct)
     {
         if (!config.OllamaEmbedded)
-            return $" {old} is still in your own Ollama, since other programs may use it (\"ollama rm {old}\" removes it).";
+            return Ui.T($" {old} is still in your own Ollama, since other programs may use it (\"ollama rm {old}\" removes it).",
+                        $" {old} остава в твоята Ollama, защото може да го ползват и други програми („ollama rm {old}“ го премахва).");
         try
         {
             await OllamaRuntime.UnloadAsync(http, url, old, ct);
             await OllamaRuntime.DeleteAsync(http, url, old, ct);
-            return $" {old} was deleted ({oldInfo.DownloadGb:0.0} GB freed).";
+            return Ui.T($" {old} was deleted ({oldInfo.DownloadGb:0.0} GB freed).", $" Изтрих {old} (освободени {oldInfo.DownloadGb:0.0} GB).");
         }
         // Stopped here too: the switch is already done, so the card must say so, not "Still on …".
         catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException or OperationCanceledException)
         {
             DiagnosticLog.Error("Deleting the old model failed", ex);
-            return $" {old} couldn't be deleted this time; it isn't used anymore.";
+            return Ui.T($" {old} couldn't be deleted this time; it isn't used anymore.", $" Този път не успях да изтрия {old}; вече не се ползва.");
         }
     }
 
@@ -110,5 +118,5 @@ public sealed class ModelSwitcher(AppConfig config, Action saveConfig, OllamaPro
         saveConfig();
     }
 
-    static string Seconds(ModelTiming timing) => $"{timing.Time.TotalSeconds:0.0} s";
+    static string Seconds(ModelTiming timing) => Ui.T($"{timing.Time.TotalSeconds:0.0} s", $"{timing.Time.TotalSeconds:0.0} сек");
 }

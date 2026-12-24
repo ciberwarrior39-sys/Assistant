@@ -33,7 +33,7 @@ static class UpdateCheck
 
     public static ActionReply? Explain(ExplainError error) => UpdateReport.Explain(error.Code, error.Bulgarian);
 
-    static async Task<T?> Limited<T>(Func<T?> read, CancellationToken ct) where T : class
+    internal static async Task<T?> Limited<T>(Func<T?> read, CancellationToken ct) where T : class
     {
         try
         {
@@ -46,7 +46,7 @@ static class UpdateCheck
     }
 
     // The Windows Update Agent's history, newest first. Thread pool threads are MTA, which these objects accept.
-    static List<UpdateEntry>? History()
+    internal static List<UpdateEntry>? History()
     {
         object? session = null, searcher = null, found = null;
         try
@@ -127,7 +127,7 @@ static class UpdateCheck
     }
 
     // These two keys exist only while a restart is owed.
-    static bool? RestartPending()
+    internal static bool? RestartPending()
     {
         try
         {

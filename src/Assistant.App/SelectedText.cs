@@ -42,7 +42,7 @@ public static class SelectedText
                 return FromAutomation(source.Window);
             });
             if (await Task.WhenAny(read, Task.Delay(ReadTimeout)) == read && await read is { } marked)
-                return (new PickedText(marked, $"Marked in {source.Name}"), "");
+                return (new PickedText(marked, Ui.T($"Marked in {source.Name}", $"Маркирано в {source.Name}")), "");
         }
         else if (!source.ClipboardAllowed)
         {
@@ -52,12 +52,14 @@ public static class SelectedText
         if (ClipboardWatch.ChangedWithin(CopiedRecently) && Copied() is { } copied)
         {
             string from = source.Problem is null
-                ? $"What you just copied ({source.Name} didn't share the marked text)"
-                : "What you just copied";
+                ? Ui.T($"What you just copied ({source.Name} didn't share the marked text)", $"Копираното току-що ({source.Name} не даде маркирания текст)")
+                : Ui.T("What you just copied", "Копираното току-що");
             return (new PickedText(copied, from), "");
         }
-        return (null, "I couldn't read the marked text in that window. Mark it, press Ctrl+C, then ask again: " +
-                      "I'll use what you just copied.");
+        return (null, Ui.T("I couldn't read the marked text in that window. Mark it, press Ctrl+C, then ask again: " +
+                           "I'll use what you just copied.",
+                           "Не успях да прочета маркирания текст в този прозорец. Маркирай го, натисни Ctrl+C и опитай пак: " +
+                           "ще взема копираното."));
     }
 
     static string? FromAutomation(IntPtr window)
